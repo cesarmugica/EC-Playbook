@@ -1,5 +1,9 @@
 # Historial de versiones
 
+## 1.0.3 — Buscar actualización
+- EC-Playbook busca si hay versión nueva **en cuanto lo abres** (y luego cada hora mientras está abierto). Si hay, arriba aparece «⬆ Actualizar».
+- Nuevo botón **🔄 Buscar actualización** (arriba a la derecha): revisa en ese momento y siempre te dice el resultado: «Ya tienes la versión más nueva», «Hay versión nueva» o si no hay internet. Junto a él se ve qué versión tienes. Dentro del editor queda solo el ícono 🔄 para no amontonar los botones.
+
 ## 1.0.2 — Guarda donde tú quieras
 - **⬆ Exportar** y **🖼 Miniatura** ahora abren el «Guardar como» de Windows: eliges la carpeta y el nombre. Si ya existe un archivo con ese nombre, Windows te pregunta si lo reemplazas.
 - La próxima vez, «Guardar como» abre en la última carpeta que elegiste.

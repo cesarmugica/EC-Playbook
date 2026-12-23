@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 APP_NAME = "EC-Playbook"
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 
 try:  # lo genera windows/build.ps1
     from ecplaybook_build import BUILD_DATE  # type: ignore[import-not-found]
@@ -1185,7 +1185,7 @@ def main() -> int:
         threading.Thread(target=_idle_watch, args=(server,), daemon=True).start()
     if not args.no_browser:
         threading.Timer(0.6, open_app_window, args=(url,)).start()
-    threading.Timer(8, UPDATER.check).start()
+    threading.Timer(1, UPDATER.check).start()  # buscar actualización en cuanto abre
     try:
         server.serve_forever()
     except KeyboardInterrupt:

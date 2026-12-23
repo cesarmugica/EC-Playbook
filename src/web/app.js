@@ -1134,7 +1134,7 @@ $('#bThumb').addEventListener('click', async () => {
 // ---------- proyectos ----------
 let INFO = {};
 async function renderHome() {
-  $('#home').hidden = false; $('#editor').hidden = true;
+  $('#home').hidden = false; $('#editor').hidden = true; document.body.classList.remove('editing');
   ['#pName', '#bHome', '#bThumb', '#bExport'].forEach(q => { $(q).hidden = true; }); $('#saved').textContent = '';
   let list = [];
   try { list = (await api('/api/projects')).projects; } catch (e) { say(e.message, true); }
@@ -1163,7 +1163,7 @@ async function openProject(id) {
   P = d.project; P.marks = P.marks || []; P.audio = P.audio || []; P.seq = P.seq || [];
   T = 0; sel = null; undoStack = []; redoStack = []; dirty = false; pxsAuto = true; playing = false;
   VIDEOS.forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); }); VIDEOS.clear(); AUDIOS.clear();
-  $('#home').hidden = true; $('#editor').hidden = false;
+  $('#home').hidden = true; $('#editor').hidden = false; document.body.classList.add('editing');
   ['#pName', '#bHome', '#bThumb', '#bExport'].forEach(q => { $(q).hidden = false; });
   $('#pName').value = P.name; $('#saved').textContent = '✓ Guardado';
   playerNo = 1 + P.marks.filter(m => m.tool === 'player' && /^\d+$/.test(m.label || '')).reduce((a, m) => Math.max(a, +m.label), 0);
@@ -1212,15 +1212,33 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- actualizaciones y arranque ----------
+// Busca al abrir la app y cada hora; «🔄 Buscar actualización» busca en ese momento y siempre dice el resultado.
+let updManual = false;
 async function pollUpdate() {
   let u; try { u = await api('/api/update'); } catch (_) { return; }
-  const box = $('#updateBox');
-  if (u.state === 'available') { box.hidden = false; $('#updateText').textContent = `Hay versión nueva: ${u.latest}`; $('#updateButton').hidden = false; }
+  const box = $('#updateBox'), btn = $('#bCheckUpd');
+  $('#verLabel').textContent = 'v' + (u.current || INFO.version || '');
+  btn.disabled = u.state === 'checking' || u.state === 'downloading' || u.state === 'installing';
+  $('#updIcon').textContent = u.state === 'checking' ? '⏳' : '🔄';
+  btn.querySelector('.t').textContent = u.state === 'checking' ? ' Buscando…' : ' Buscar actualización';
+  if (u.state === 'checking') { setTimeout(pollUpdate, 700); return; }
+  if (u.state === 'available') { box.hidden = false; $('#updateText').textContent = `Hay versión nueva: ${u.latest} (tienes ${u.current})`; $('#updateButton').hidden = false; }
   else if (u.state === 'downloading') { box.hidden = false; $('#updateText').textContent = `Bajando ${u.latest}… ${u.percent ?? ''}%`; $('#updateButton').hidden = true; setTimeout(pollUpdate, 1000); }
   else if (u.state === 'installing') { box.hidden = false; $('#updateText').textContent = 'Instalando… la app se cierra y se vuelve a abrir sola.'; $('#updateButton').hidden = true; }
   else box.hidden = true;
-  if (u.error && u.state === 'available') say(u.error, true);
+  if (updManual && u.state !== 'downloading' && u.state !== 'installing') {
+    updManual = false;
+    if (u.state === 'uptodate') say(`✅ Ya tienes la versión más nueva (${u.current}).`);
+    else if (u.state === 'available') say(`⬆ Hay versión nueva: ${u.latest}. Dale «⬆ Actualizar» arriba.`, false, 6000);
+    else if (u.state === 'error') say(u.error || 'No se pudo buscar actualización (¿sin internet?).', true, 6000);
+  } else if (u.error && u.state === 'available') say(u.error, true);
 }
+async function checkUpdate(manual) {
+  updManual = manual;
+  try { await api('/api/update/check', {}); } catch (e) { if (manual) say(e.message, true); }
+  setTimeout(pollUpdate, 300);
+}
+$('#bCheckUpd').addEventListener('click', () => checkUpdate(true));
 $('#updateButton').addEventListener('click', async () => {
   if (exporting) { say('Espera a que termine de exportar.'); return; }
   await save();
@@ -1237,6 +1255,7 @@ window.addEventListener('beforeunload', () => {
   renderTools();
   renderHome();
   setInterval(() => fetch('/api/ping').catch(() => {}), 20000);
-  setInterval(pollUpdate, 60000); setTimeout(pollUpdate, 9000);
+  checkUpdate(false);  // al abrir la app
+  setInterval(pollUpdate, 60000);
   requestAnimationFrame(tick);
 })();

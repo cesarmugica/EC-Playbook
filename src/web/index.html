@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EC-Playbook</title>
-  <link rel="icon" href="/img/ecplaybook.png?v=1.0.2">
+  <link rel="icon" href="/img/ecplaybook.png?v=1.0.3">
   <style>
     :root {
       color-scheme: dark;
@@ -38,6 +38,8 @@
     #pName { width: 300px; font-weight: 700; }
     header .grow { flex: 1; }
     #saved { color: var(--muted); font-size: .82rem; width: 110px; }
+    body.editing #bCheckUpd .t, body.editing .ver { display: none; }
+    .ver { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
     .update { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 10px; background: #2a2340; font-size: .85rem; }
 
     /* --- inicio (proyectos) --- */
@@ -187,6 +189,8 @@
     <span id="saved" aria-live="polite"></span>
     <span class="grow"></span>
     <div class="update" id="updateBox" hidden><span id="updateText"></span><button type="button" id="updateButton">⬆ Actualizar</button></div>
+    <span class="ver" id="verLabel"></span>
+    <button type="button" class="secondary" id="bCheckUpd" title="Buscar actualización: revisa en internet si hay una versión nueva de EC-Playbook" aria-label="Buscar actualización"><span id="updIcon">🔄</span><span class="t"> Buscar actualización</span></button>
     <button type="button" class="secondary" id="bHome" hidden>📁 Proyectos</button>
     <button type="button" class="secondary" id="bThumb" hidden title="Guarda el cuadro actual (con tus dibujos) como miniatura de 1280×720">🖼 Miniatura</button>
     <button type="button" id="bExport" hidden>⬆ Exportar para YouTube</button>
