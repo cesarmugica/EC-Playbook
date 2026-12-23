@@ -7,7 +7,7 @@
   const W = 1920, H = 1080;
   const TOOLS = {
     select: {name: 'Seleccionar / mover', key: 'V', icon: '🖐'},
-    pen: {name: 'Lápiz libre', key: 'P', icon: '✏️', path: true},
+    pen: {name: 'Lápiz libre (trazo a mano)', key: 'P', icon: '✏️', path: true},
     arrow: {name: 'Flecha recta', key: 'A', icon: '➜', two: true, head: 'arrow'},
     route: {name: 'Ruta (curva con flecha)', key: 'R', icon: '↪', path: true, head: 'arrow'},
     motion: {name: 'Motion (punteado)', key: 'M', icon: '⇢', path: true, head: 'arrow', dash: true},
@@ -240,6 +240,7 @@
     for (const m of marks) {
       if (opts.hide && opts.hide.has(m.id)) continue;
       const st = state(m, T);
+      if (st && opts.still) { st.p = 1; if (m.anim === 'fade') st.alpha = Math.max(st.alpha, 0.999); }  // en pausa: completo
       if (st) vis.push([moved(m, st), st]);
     }
     const spots = vis.filter(([m]) => m.tool === 'spot' && m.pts.length >= 2);
@@ -365,17 +366,19 @@
   // El campo: 120 yardas (con diagonales) × 53⅓. fieldMap: de yardas del campo a píxeles del cuadro.
   // b = {los: yarda de la línea de golpeo (0 = diagonal propia … 100 = diagonal rival), togo, zoom, showLos}
   function fieldMap(rect, orient, b) {
-    // zoom 1 = la vista buena para explicar (cabe de banda a banda la formación); menos de 1 aleja hasta ver el campo entero
-    const [rx, ry, rw, rh] = rect, zoom = clamp(b.zoom || 1, 0.5, 3);
+    // zoom 1 = la vista buena para explicar (cabe de banda a banda la formación); menos de 1 aleja hasta ver el campo entero.
+    // La línea de golpeo se queda en su lugar de la pantalla y el campo corre debajo (así la formación sigue alineada).
+    // flip: la ofensiva ataca hacia abajo (vertical) o hacia la izquierda (horizontal), para que coincida con el video.
+    const [rx, ry, rw, rh] = rect, zoom = clamp(b.zoom || 1, 0.5, 3), dir = b.flip ? -1 : 1;
     const los = clamp(b.los == null ? 35 : b.los, 0, 100);
-    if (orient === 'v') {  // la ofensiva avanza hacia arriba
-      const ppy = rw / 46 * zoom, cx = rx + rw / 2, cy = ry + rh * 0.6;
-      return {ppy, orient, rect, to: (along, across) => [cx + (across - 26.665) * ppy, cy - (along - los) * ppy]};
+    if (orient === 'v') {
+      const ppy = rw / 46 * zoom, cx = rx + rw / 2, cy = ry + rh * (b.flip ? 0.4 : 0.6);
+      return {ppy, orient, rect, dir, los, whole: false, to: (along, across) => [cx + (across - 26.665) * ppy * dir, cy - (along - los) * ppy * dir]};
     }
     const ppy = Math.max(Math.min(rh / 60, rw / 128), rh / 40 * zoom), cy = ry + rh / 2;
     const whole = rw / ppy >= 124;  // si cabe todo el campo, centrado; si no, centrado en la jugada
     const cx = rx + rw / 2, center = whole ? 50 : los;
-    return {ppy, orient, rect, to: (along, across) => [cx + (along - center) * ppy, cy + (across - 26.665) * ppy]};
+    return {ppy, orient, rect, dir, los, whole, to: (along, across) => [cx + (along - center) * ppy * dir, cy + (across - 26.665) * ppy * dir]};
   }
   function drawField(ctx, rect, orient, b = {}) {
     const f = fieldMap(rect, orient, b), [rx, ry, rw, rh] = rect;
@@ -401,13 +404,14 @@
       const n = String(y <= 50 ? y : 100 - y);
       for (const c of [8.5, 44.8]) {
         const [x, yy] = f.to(y, c);
-        ctx.save(); ctx.translate(x, yy); ctx.rotate(orient === 'v' ? (c < 26 ? Math.PI / 2 : -Math.PI / 2) : (c < 26 ? Math.PI : 0)); ctx.fillText(n, 0, 0); ctx.restore();
+        const left = (orient === 'v' ? x < f.to(50, 26.665)[0] : yy < f.to(50, 26.665)[1]);
+        ctx.save(); ctx.translate(x, yy); ctx.rotate(orient === 'v' ? (left ? Math.PI / 2 : -Math.PI / 2) : (left ? Math.PI : 0)); ctx.fillText(n, 0, 0); ctx.restore();
       }
     }
     if (b.showLos !== false) {
-      const L = clamp(b.los == null ? 35 : b.los, 0, 100), T = clamp(L + (b.togo || 10), 0, 100);
+      const L = clamp(b.los == null ? 35 : b.los, 0, 100), T = b.goal ? 100 : clamp(L + (b.togo == null ? 10 : b.togo), 0, 100);
       ctx.strokeStyle = 'rgba(43,123,255,0.95)'; line(L, 0, L, 53.33, Math.max(3, f.ppy * 0.45));
-      if (b.togo !== 0) { ctx.strokeStyle = 'rgba(255,212,0,0.95)'; line(T, 0, T, 53.33, Math.max(3, f.ppy * 0.45)); }
+      if (b.togo !== 0 || b.goal) { ctx.strokeStyle = 'rgba(255,212,0,0.95)'; line(T, 0, T, 53.33, Math.max(3, f.ppy * 0.45)); }
     }
     ctx.restore();
     return f;
@@ -421,13 +425,20 @@
       return {label, side, x, y, size: Math.max(30, Math.min(64, f.ppy * 2.2))};
     });
   }
-  function fieldPoint(rect, orient, b, x, y) {  // de píxeles a yardas (para guardar una formación que acomodaste)
-    const f = fieldMap(rect, orient, b), los = clamp(b.los == null ? 35 : b.los, 0, 100);
-    const [x0, y0] = f.to(los, 26.665), p = f.ppy;
+  function fieldPoint(rect, orient, b, x, y) {  // de píxeles a yardas desde la línea (para guardar una formación que acomodaste)
+    const f = fieldMap(rect, orient, b), p = f.ppy * f.dir, [x0, y0] = f.to(f.los, 26.665);
     if (orient === 'v') return [Math.round(-(y - y0) / p * 10) / 10, Math.round((x - x0) / p * 10) / 10];
-    const [xl] = f.to(los, 26.665);
-    return [Math.round((x - xl) / p * 10) / 10, Math.round((y - y0) / p * 10) / 10];
+    return [Math.round((x - x0) / p * 10) / 10, Math.round((y - y0) / p * 10) / 10];
+  }
+  // ¿qué hay en la pizarra bajo el puntero? la línea amarilla (para moverla) o el campo (para correrlo de yardas)
+  function fieldHit(rect, orient, b, x, y) {
+    const f = fieldMap(rect, orient, b), tol = Math.max(14, f.ppy * 0.9);
+    const L = f.los, T = b.goal ? 100 : clamp(L + (b.togo == null ? 10 : b.togo), 0, 100);
+    const [lx, ly] = f.to(L, 26.665), [tx, ty] = f.to(T, 26.665);
+    if (b.showLos !== false && (b.togo !== 0 || b.goal) && (orient === 'v' ? Math.abs(y - ty) : Math.abs(x - tx)) < tol) return 'togo';
+    if (b.showLos !== false && (orient === 'v' ? Math.abs(y - ly) : Math.abs(x - lx)) < tol) return 'los';
+    return 'field';
   }
 
-  window.PB = {LAYOUTS, paneAt, paneXf, toLocal, drawField, fieldMap, formationPoints, fieldPoint, W, H, TOOLS, state, offset, drawAll, signature, bounds, hit, simplify, light};
+  window.PB = {LAYOUTS, paneAt, paneXf, toLocal, drawField, fieldMap, formationPoints, fieldPoint, fieldHit, W, H, TOOLS, state, offset, drawAll, signature, bounds, hit, simplify, light};
 })();

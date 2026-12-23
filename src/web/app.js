@@ -238,7 +238,7 @@ function draw() {
     ctx.fillText('Este video ya no está en su carpeta: ' + (info.seg.name || ''), W / 2, H / 2);
   }
   const hide = Draw.dragging ? null : null;
-  PB.drawAll(ctx, marksAbs(), T, {layout: lay, selected: sel && sel.kind === 'mark' ? sel.id : null, hide});
+  PB.drawAll(ctx, marksAbs(), T, {layout: lay, selected: sel && sel.kind === 'mark' ? sel.id : null, hide, still: !playing});
   if (Draw.draft) { const st = {...Draw.draft, T0: T, dur: 9999, anim: 'none'}; PB.drawAll(ctx, [st], T, {layout: lay}); }
   drawTrans(ctx, T);
 }
@@ -287,7 +287,7 @@ const Draw = {
     stage.setPointerCapture(e.pointerId);
     this.t0 = performance.now();
     const base = {id: uid(), tool: style.tool, color: tool.field || style.color, width: tool.field ? 8 : style.width, dash: !!(tool.dash || style.dash),
-      fill: style.fill, head: tool.head || 'none', pane};
+      fill: style.fill, head: (style.head && (tool.path || tool.two) && !tool.field && style.tool !== 'zone') ? style.head : (tool.head || 'none'), pane};
     if (tool.dot) {
       if (style.tool === 'text') { Text.open(p, pane, null, lp); return; }
       const m = {...base, pts: [lp], size: style.tool === 'player' ? 50 : 54, label: style.tool === 'player' ? String(playerNo++) : ''};
@@ -297,8 +297,9 @@ const Draw = {
   },
   move(e) {
     const gp = stagePoint(e);
+    if (this.boardDrag) { this.dragBoard(gp); return; }
     if (this.dragging) { this.drag(gp); return; }
-    if (!this.draft) { stage.classList.toggle('moving', style.tool === 'select' && !!this.hitAt(gp)); return; }
+    if (!this.draft) { this.hover(gp); return; }
     const p = PB.toLocal(this.xf, ...gp);
     const tool = PB.TOOLS[this.draft.tool];
     if (tool.path) { const last = this.draft.pts[this.draft.pts.length - 1]; if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 3) this.draft.pts.push(p); }
@@ -312,7 +313,42 @@ const Draw = {
       this.draft.pts[1] = q;
     }
   },
+  hover(gp) {
+    let c = '';
+    if (style.tool === 'select' && P && P.seq.length && !Live.on) {
+      if (this.hitAt(gp)) c = 'moving';
+      else {
+        const lay = curLayout(), L = PB.LAYOUTS[lay];
+        if (L.board && PB.paneAt(lay, ...gp) === 'board') {
+          const w = PB.fieldHit(L.board, L.orient, boardOf(segAt(T).seg), ...gp);
+          c = w === 'field' ? 'grab' : L.orient === 'v' ? 'resizeV' : 'resizeH';
+        }
+      }
+    }
+    ['moving', 'grab', 'resizeV', 'resizeH'].forEach(k => stage.classList.toggle(k, k === c));
+  },
+  dragBoard(p) {
+    const d = this.boardDrag, b0 = d.b0, f = PB.fieldMap(d.L.board, d.L.orient, b0), k = 1 / f.ppy * f.dir;
+    const dx = p[0] - d.p0[0], dy = p[1] - d.p0[1];
+    if (Math.hypot(dx, dy) > 3) d.moved = true;
+    if (!d.moved) return;
+    const b = {...b0}, v = d.L.orient === 'v';
+    if (d.what === 'togo') {
+      const t = Math.round((b0.goal ? 100 - b0.los : b0.togo || 10) + (v ? -dy : dx) * k);
+      b.goal = false; b.togo = clamp(t, 1, 100 - b.los);
+      if (b.los + b.togo >= 100) { b.goal = true; }
+    } else {
+      // el campo: se agarra y se corre (la línea de golpeo se queda en su lugar de la pantalla, el campo pasa debajo)
+      const delta = d.what === 'field' && !f.whole ? (v ? dy : -dx) * k : (v ? -dy : dx) * k;
+      b.los = clamp(Math.round(b0.los + delta), 1, 99);
+      if (!b.goal) b.togo = clamp(b.togo == null ? 10 : b.togo, b.togo === 0 ? 0 : 1, 100 - b.los);
+    }
+    d.s.board = b;
+    if (sideTab === 'board') { const t = $('#bLosT'); if (t) t.textContent = yardText(b.los); }
+    $('#saved').textContent = `${yardText(b.los)} · ${b.goal ? 'y gol' : b.togo ? b.togo + ' por avanzar' : ''}`;
+  },
   up() {
+    if (this.boardDrag) { const d = this.boardDrag; this.boardDrag = null; if (d.moved) { changed(); renderSide(); } else undoStack.pop(); return; }
     if (this.dragging) { const d = this.dragging; this.dragging = null; if (d.moved) changed(); else undoStack.pop(); return; }
     const d = this.draft; this.draft = null;
     if (!d) return;
@@ -344,7 +380,17 @@ const Draw = {
   },
   pick(p, e) {
     const m = this.hitAt(p);
-    if (!m) { sel = null; renderAll(); return; }
+    if (!m) {
+      const lay = curLayout(), L = PB.LAYOUTS[lay];
+      if (L.board && PB.paneAt(lay, ...p) === 'board') {
+        const s = segAt(T).seg, b0 = boardOf(s);
+        snapshot();
+        this.boardDrag = {what: PB.fieldHit(L.board, L.orient, b0, ...p), p0: p, b0, s, L, moved: false};
+        stage.setPointerCapture(e.pointerId);
+        return;
+      }
+      sel = null; renderAll(); return;
+    }
     sel = {kind: 'mark', id: m.id}; setSideTab('sel');
     const orig = P.marks.find(x => x.id === m.id);
     snapshot();
@@ -407,6 +453,11 @@ function renderTools() {
   $('#colors').innerHTML = COLORS.map(c => `<button type="button" data-color="${c}" class="${style.color === c ? 'on' : ''}" style="background:${c}" title="${c}"></button>`).join('') + `<input type="color" id="cPick" value="${style.color}" title="Otro color">`;
   $('#sizes').innerHTML = SIZES.map(([w, n]) => `<button type="button" data-w="${w}" class="${style.width === w ? 'on' : ''}" title="${n}">${n}</button>`).join('');
   $('#oDash').classList.toggle('on', style.dash); $('#oFill').classList.toggle('on', style.fill);
+  const t = PB.TOOLS[style.tool] || {};
+  $('#tName').textContent = `${t.icon || ''} ${t.name || ''}`;
+  const hd = style.head || '';
+  $('#oHead').textContent = {'': '➜ Punta: normal', arrow: '➜ Punta: flecha', block: '⊥ Punta: bloqueo', none: '— Sin punta'}[hd];
+  $('#oHead').classList.toggle('on', !!hd);
   $('#oAnim').classList.toggle('on', style.anim === 'draw'); $('#oAnim').textContent = style.anim === 'draw' ? '✍ Se dibuja' : '⚡ Aparece';
   stage.classList.toggle('drawing', style.tool !== 'select');
 }
@@ -425,6 +476,13 @@ $('#tools').addEventListener('click', e => {
 $('#tools').addEventListener('input', e => { if (e.target.id === 'cPick') { style.color = e.target.value; const m = sel && sel.kind === 'mark' ? findSel() : null; if (m) { m.color = e.target.value; changed(); } } });
 $('#oDash').addEventListener('click', () => setStyle('dash', !style.dash));
 $('#oFill').addEventListener('click', () => setStyle('fill', !style.fill));
+$('#oHead').addEventListener('click', () => {
+  const order = ['', 'arrow', 'block', 'none'], next = order[(order.indexOf(style.head || '') + 1) % order.length];
+  style.head = next || null;
+  const m = sel && sel.kind === 'mark' ? findSel() : null, tl = m && PB.TOOLS[m.tool];
+  if (m && tl && (tl.path || tl.two) && !tl.field && m.tool !== 'zone') edit(() => { m.head = next || tl.head || 'none'; });
+  renderTools();
+});
 $('#oAnim').addEventListener('click', () => { style.anim = style.anim === 'draw' ? 'pop' : 'draw'; renderTools(); });
 $('#bUndo').addEventListener('click', undo);
 $('#bRedo').addEventListener('click', redo);
@@ -650,7 +708,11 @@ $('#bStop').addEventListener('click', () => { pause(); setT(0); });
 $('#layoutSel').innerHTML = Object.entries(PB.LAYOUTS).filter(([k]) => k !== 'video').map(([k, l]) => `<option value="${k}">${esc(l.name)}</option>`).join('');
 function setLayout(value) {
   const info = segAt(T); if (!info) { say('Primero agrega un video.'); return; }
-  edit(() => { info.seg.layout = value; if (value !== 'video' && !info.seg.board) info.seg.board = boardOf(info.seg); });
+  const before = layoutOf(info.seg);
+  edit(() => {
+    info.seg.layout = value; if (value !== 'video' && !info.seg.board) info.seg.board = boardOf(info.seg);
+    if (before !== 'video' && value !== 'video' && before !== value) remapBoard(info.seg, boardOf(info.seg), boardOf(info.seg), before, value);
+  });
   if (value !== 'video') setSideTab('board');
 }
 $('#boardOn').addEventListener('change', e => {
@@ -668,7 +730,7 @@ function transportUI() {
 }
 
 // ---------- panel derecho ----------
-let sideTab = 'sel', formFilter = '';
+let sideTab = 'sel', formFilter = '', formSide = 'o';
 function setSideTab(t) { sideTab = t; $$('#sideTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); renderSide(); }
 $('#sideTabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) setSideTab(b.dataset.t); });
 const num = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
@@ -841,24 +903,43 @@ function renderBoard(box) {
   const groups = new Map();
   const all = [...FORMS.mine.map(f => ({...f, mine: true})), ...FORMS.bank];
   const q = formFilter.trim().toLowerCase();
-  for (const f of all) { if (q && !(f.name + ' ' + f.group).toLowerCase().includes(q)) continue; const g = f.mine ? '⭐ Mis formaciones' : f.group; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(f); }
+  const kindOf = f => f.mine ? 'mine' : f.group === 'Equipos especiales' ? 'k' : f.side === 'd' ? 'd' : 'o';
+  for (const f of all) {  // buscando, se busca en todas; si no, solo en la pestaña elegida
+    if (q ? !(f.name + ' ' + f.group).toLowerCase().includes(q) : kindOf(f) !== formSide) continue;
+    const g = f.mine ? '⭐ Mis formaciones' : f.group; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(f);
+  }
+  const side = b.los <= 50 ? 'own' : 'opp', yard = Math.round(b.los <= 50 ? b.los : 100 - b.los);
+  const togoVal = b.goal ? 'goal' : String(b.togo ?? 10);
+  const tabs = [['o', 'Ofensivas'], ['d', 'Defensivas'], ['k', 'Especiales'], ['mine', '⭐ Mías']];
   box.innerHTML = `<div class="card"><h3>🏈 Campo</h3>
+    <div class="field"><label for="bLayout">Acomodo de la pantalla</label><select id="bLayout">${Object.entries(PB.LAYOUTS).filter(([k]) => k !== 'video').map(([k, l]) => `<option value="${k}" ${layoutOf(s) === k ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
+    <p>Con 🖐 <b>arrastra el campo</b> para cambiar de yarda, o la <b>línea amarilla</b> para cambiar las yardas por avanzar. Ponlo igual que en el video.</p>
+    <div class="row3"><div class="field"><label>Balón en</label><select id="bSide"><option value="own" ${side === 'own' ? 'selected' : ''}>Propio</option><option value="opp" ${side === 'opp' ? 'selected' : ''}>Rival</option></select></div>
+      <div class="field"><label>Yarda</label><input type="number" id="bYard" min="1" max="50" step="1" value="${yard}"></div>
+      <div class="field"><label>Por avanzar</label><select id="bTogo">${['goal', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 25, 0].map(v => `<option value="${v}" ${togoVal === String(v) ? 'selected' : ''}>${v === 'goal' ? 'y gol' : v === 0 ? 'Sin amarilla' : v}</option>`).join('')}</select></div></div>
     <div class="field"><label>Línea de golpeo: <b id="bLosT">${yardText(b.los)}</b></label><input type="range" id="bLos" min="1" max="99" step="1" value="${b.los}"></div>
-    <div class="row2"><div class="field"><label>Yardas por avanzar</label><select id="bTogo">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25].map(v => `<option value="${v}" ${+b.togo === v ? 'selected' : ''}>${v === 0 ? 'Sin línea amarilla' : v}</option>`).join('')}</select></div>
-    <div class="field"><label>Acercar: <b id="bZT">${num(b.zoom, 1)}×</b></label><input type="range" id="bZoom" min="0.5" max="3" step="0.1" value="${b.zoom}"></div></div>
+    <div class="row2"><div class="field"><label>Acercar: <b id="bZT">${num(b.zoom, 1)}×</b></label><input type="range" id="bZoom" min="0.5" max="3" step="0.1" value="${b.zoom}"></div>
+      <label class="switch" style="align-self:end" title="Para que coincida con el video: hacia dónde avanza la ofensiva"><input type="checkbox" id="bFlip" ${b.flip ? 'checked' : ''}><i></i>Ataca ${PB.LAYOUTS[layoutOf(s)].orient === 'v' ? (b.flip ? '↓' : '↑') : (b.flip ? '←' : '→')}</label></div>
     <label class="switch"><input type="checkbox" id="bShow" ${b.showLos !== false ? 'checked' : ''}><i></i>Líneas de golpeo y de primera y diez</label>
     <div class="row2"><div class="field"><label>Color ofensiva</label><input type="color" id="bOC" value="${b.oColor}"></div><div class="field"><label>Color defensa</label><input type="color" id="bDC" value="${b.dColor}"></div></div></div>
     <div class="card"><h3>📋 Formaciones</h3><p>Elige una y cae en la pizarra en este momento. Luego muévelos con 🖐 y dibújales rutas.</p>
+      <div class="tabs2 ftabs">${tabs.map(([k, n]) => `<button type="button" data-fs="${k}" class="${formSide === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <input type="search" id="fSearch" placeholder="Buscar (shotgun, 4-3, cover 2…)" value="${esc(formFilter)}">
-      <div class="flist" id="fList">${[...groups].map(([g, list]) => `<div class="fg">${esc(g)}</div>` + list.map(f => `<button type="button" data-f="${esc(f.id)}" class="${f.mine ? 'mine' : ''}">${esc(f.name)}<span>${f.side === 'd' ? 'D' : 'O'}</span></button>`).join('')).join('') || '<p>No hay formaciones con ese nombre.</p>'}</div>
+      <div class="flist" id="fList">${[...groups].map(([g, list]) => `<div class="fg">${esc(g)}</div>` + list.map(f => `<button type="button" data-f="${esc(f.id)}" class="${f.mine ? 'mine' : ''}">${esc(f.name)}<span>${f.side === 'd' ? 'D' : 'O'}</span></button>`).join('')).join('') || `<p>${formSide === 'mine' && !q ? 'Todavía no guardas formaciones. Acomoda una en la pizarra y dale «💾 Guardar la de la pizarra».' : 'No hay formaciones con ese nombre.'}</p>`}</div>
       <div class="btnrow"><button type="button" class="secondary" id="fSave" title="Guarda como formación los jugadores que se ven ahora en la pizarra">💾 Guardar la de la pizarra</button></div>
       ${FORMS.mine.length ? '<div class="btnrow"><button type="button" class="secondary" id="fManage">⭐ Administrar las mías</button></div>' : ''}</div>`;
   const upd = (fn, quiet) => { if (quiet) { fn(); s.board = b; return; } edit(() => { fn(); s.board = {...b}; }); };
   $('#bLos').addEventListener('input', e => { b.los = +e.target.value; $('#bLosT').textContent = yardText(b.los); s.board = {...b}; });
-  $('#bLos').addEventListener('change', () => { snapshot(); changed(); });
-  $('#bTogo').addEventListener('change', e => upd(() => { b.togo = +e.target.value; }));
-  $('#bZoom').addEventListener('input', e => { b.zoom = +e.target.value; $('#bZT').textContent = num(b.zoom, 1) + '×'; s.board = {...b}; });
-  $('#bZoom').addEventListener('change', () => { snapshot(); changed(); });
+  $('#bLos').addEventListener('change', () => { snapshot(); changed(); renderSide(); });
+  $('#bTogo').addEventListener('change', e => upd(() => { const v = e.target.value; b.goal = v === 'goal'; if (!b.goal) b.togo = +v; }));
+  const setYard = () => upd(() => { const y = clamp(Math.round(+$('#bYard').value || 1), 1, 50); b.los = $('#bSide').value === 'own' ? y : 100 - y; if (!b.goal && b.togo) b.togo = clamp(b.togo, 1, 100 - b.los); });
+  $('#bLayout').addEventListener('change', e => { $('#layoutSel').value = e.target.value; setLayout(e.target.value); });
+  $('#bSide').addEventListener('change', setYard); $('#bYard').addEventListener('change', setYard);
+  $('#bFlip').addEventListener('change', e => { const old = {...b}; b.flip = e.target.checked; edit(() => { s.board = {...b}; remapBoard(s, old, b); }); });
+  box.querySelectorAll('[data-fs]').forEach(bt => bt.addEventListener('click', () => { formSide = bt.dataset.fs; formFilter = ''; renderBoard(box); }));
+  let zoomFrom = null;
+  $('#bZoom').addEventListener('input', e => { if (!zoomFrom) { zoomFrom = {...b}; snapshot(); } const prev = {...b}; b.zoom = +e.target.value; $('#bZT').textContent = num(b.zoom, 1) + '×'; s.board = {...b}; remapBoard(s, prev, b); });
+  $('#bZoom').addEventListener('change', () => { zoomFrom = null; changed(); });
   $('#bShow').addEventListener('change', e => upd(() => { b.showLos = e.target.checked; }));
   $('#bOC').addEventListener('change', e => upd(() => { b.oColor = e.target.value; recolor(s, 'o', b.oColor); }));
   $('#bDC').addEventListener('change', e => upd(() => { b.dColor = e.target.value; recolor(s, 'd', b.dColor); }));
@@ -866,6 +947,24 @@ function renderBoard(box) {
   $('#fList').addEventListener('click', e => { const bt = e.target.closest('[data-f]'); if (bt) placeFormation(all.find(f => f.id === bt.dataset.f)); });
   $('#fSave').addEventListener('click', saveFormation);
   const mg = $('#fManage'); if (mg) mg.addEventListener('click', manageFormations);
+}
+// al acercar o invertir el campo, los jugadores y trazos de la pizarra se reacomodan con él (siguen en su yarda)
+function remapBoard(s, oldB, newB, oldLay = layoutOf(s), newLay = layoutOf(s)) {
+  const L0 = PB.LAYOUTS[oldLay], L = PB.LAYOUTS[newLay]; if (!L.board || !L0.board) return;
+  const [ox, oy] = L0.board, [rx, ry] = L.board, fNew = PB.fieldMap(L.board, L.orient, newB);
+  const conv = ([x, y]) => { const [along, across] = PB.fieldPoint(L0.board, L0.orient, oldB, x + ox, y + oy); const [gx, gy] = fNew.to(fNew.los + along, 26.665 + across); return [num(gx - rx, 1), num(gy - ry, 1)]; };
+  const k = fNew.ppy / PB.fieldMap(L0.board, L0.orient, oldB).ppy;
+  for (const m of P.marks) {
+    if (m.pane !== 'board' || m.seg !== s.id) continue;
+    const base = m.pts.map(q => [...q]);
+    m.pts = base.map(conv);
+    if (m.keys && m.keys.length) {
+      const b0 = base[0], n0 = m.pts[0];
+      m.keys = m.keys.map(([t, dx, dy]) => { const q = conv([b0[0] + dx, b0[1] + dy]); return [t, num(q[0] - n0[0], 1), num(q[1] - n0[1], 1)]; });
+    }
+    if (m.tool === 'player' || m.tool === 'xmark' || m.tool === 'omark') m.size = Math.round(clamp((m.size || 46) * k, 18, 90));
+    if (m.width && !(PB.TOOLS[m.tool] || {}).dot) m.width = Math.max(2, Math.round(m.width * Math.sqrt(k)));
+  }
 }
 function recolor(s, side, color) { for (const m of P.marks) if (m.tool === 'player' && m.side === side && m.pane === 'board') m.color = color; }
 function placeFormation(f) {

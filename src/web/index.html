@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EC-Playbook</title>
-  <link rel="icon" href="/img/ecplaybook.png?v=1.1.0">
+  <link rel="icon" href="/img/ecplaybook.png?v=1.2.0">
   <style>
     :root {
       color-scheme: dark;
@@ -86,11 +86,18 @@
     #stage { width: auto; height: auto; max-width: 100%; max-height: 100%; background: #000; border-radius: 6px; touch-action: none; display: block; }
     #stage.drawing { cursor: crosshair; }
     #stage.moving { cursor: move; }
+    #stage.grab { cursor: grab; } #stage.grab:active { cursor: grabbing; }
+    #stage.resizeV { cursor: ns-resize; } #stage.resizeH { cursor: ew-resize; }
+    .tname { font-size: .74rem; font-weight: 700; color: var(--text); background: var(--surface-2); border-radius: 8px; padding: 6px 4px; line-height: 1.25; min-height: 2.6em; display: grid; place-items: center; }
+    .ftabs { position: static; grid-template-columns: repeat(4, 1fr); padding: 0; }
+    .ftabs button { font-size: .68rem; padding: 6px 0; }
     .stage-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; color: var(--muted); pointer-events: none; }
     .stage-hint b { display: block; color: var(--text); font-size: 1.2rem; margin-bottom: 6px; }
     #textInput { position: absolute; z-index: 5; min-width: 180px; font-weight: 800; background: rgba(0,0,0,.8); color: #fff; border: 2px solid var(--accent); border-radius: 8px; padding: 6px 8px; resize: none; }
     #transport { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); background: var(--surface); flex-wrap: wrap; }
     #transport .time { font-variant-numeric: tabular-nums; width: 118px; font-size: .9rem; text-align: center; font-weight: 700; }
+    #transport button { padding: 7px 10px; font-size: .88rem; }
+    #transport .switch { font-size: .86rem; }
     #transport .sep { width: 1px; height: 26px; background: var(--border); margin: 0 4px; }
     #bPlay { width: 46px; font-size: 1.1rem; }
     .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); font-size: .9rem; font-weight: 600; user-select: none; }
@@ -99,7 +106,7 @@
     .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
     .switch input:checked + i { background: var(--ok); }
     .switch input:checked + i::after { transform: translateX(18px); }
-    #layoutSel { width: 170px; }
+    #layoutSel { width: 150px; }
     #bLive { background: #6b1f1f; }
     #bLive:hover:not(:disabled) { background: #8a2727; }
     #bVoice.rec { background: var(--rec); animation: pulse 1s infinite; }
@@ -145,7 +152,7 @@
     .tabs2 { position: sticky; top: -12px; z-index: 2; background: var(--surface); padding: 4px 0; }
     .card p { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.35; }
     .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .row3 { display: grid; grid-template-columns: 1.25fr .75fr 1fr; gap: 6px; }
     .field { display: grid; gap: 4px; }
     .btnrow { display: flex; gap: 6px; flex-wrap: wrap; }
     .btnrow button { flex: 1; }
@@ -236,6 +243,7 @@
     <aside id="tools" aria-label="Herramientas">
       <div class="tcap">Herramientas</div>
       <div class="tgrid" id="tgrid"></div>
+      <div class="tname" id="tName"></div>
       <div class="tsep"></div>
       <div class="tcap">Color</div>
       <div class="colors" id="colors"></div>
@@ -245,6 +253,7 @@
       <div class="opts">
         <button type="button" id="oDash" title="Línea punteada">┄ Punteada</button>
         <button type="button" id="oFill" title="Relleno (figuras y fondo del texto)">◼ Relleno</button>
+        <button type="button" id="oHead" title="Punta de las líneas y trazos (lápiz, ruta, motion, línea, flecha)">➜ Punta: normal</button>
         <button type="button" id="oAnim" title="Cómo aparece">✍ Se dibuja</button>
       </div>
       <div class="tsep"></div>
@@ -275,11 +284,11 @@
         <span class="time" id="tTime">0:00.0 / 0:00.0</span>
         <span class="sep"></span>
         <button type="button" class="secondary" id="bAdd" title="Agregar uno o varios videos (jugada, intro, outro…)">🎞 Video</button>
-        <button type="button" class="secondary" id="bCut" title="Saca uno o varios fragmentos de un video largo y ponlos en la línea de tiempo">✂ Cortar video</button>
+        <button type="button" class="secondary" id="bCut" title="Saca uno o varios fragmentos de un video largo y ponlos en la línea de tiempo">✂ Cortar</button>
         <button type="button" class="secondary" id="bFreeze" title="Congela el cuadro aquí 3 segundos para explicar">❄ Congelar</button>
-        <button type="button" class="secondary" id="bSplit" title="Corta el tramo en dos en este punto">✂ Dividir</button>
+        <button type="button" class="secondary" id="bSplit" title="Corta el tramo en dos en este punto">⫽ Dividir</button>
         <label class="switch" title="Pantalla dividida: el video de un lado y la pizarra (campo visto desde arriba) del otro"><input type="checkbox" id="boardOn"><i></i>🏈 Pizarra</label>
-        <select id="layoutSel" aria-label="Acomodo de la pantalla dividida"></select>
+        <select id="layoutSel" aria-label="Acomodo de la pantalla dividida" hidden></select>
         <span class="sep"></span>
         <button type="button" class="secondary" id="bVoice" title="Graba tu voz mientras corre la jugada">🎙 Narrar</button>
         <button type="button" id="bLive" title="Modo en vivo: corre el video, congela, dibuja y habla; todo queda grabado y luego lo puedes editar">🔴 En vivo</button>

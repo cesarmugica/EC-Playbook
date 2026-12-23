@@ -1,5 +1,16 @@
 # Historial de versiones
 
+## 1.2.0 — Pizarra igual que el video
+- **Mover la pizarra de yardas:** con 🖐 **arrastra el campo** y corre las yardas, para que la pizarra quede igual que el video. La línea de golpeo se queda en su lugar y la formación sigue alineada con ella.
+- **Línea de primera y diez:** arrástrala directamente en la pizarra para cambiar las yardas por avanzar. También hay «y gol».
+- **«Balón en»:** escribe la yarda y el lado (propio o rival), por ejemplo «Rival 40», o usa la barra.
+- **Hacia dónde ataca la ofensiva:** ↑/↓ en la pizarra vertical, →/← en la horizontal, para que coincida con la toma del video.
+- Si acercas el campo, inviertes la dirección o cambias el acomodo de la pantalla, los jugadores y los trazos de la pizarra se reacomodan con el campo y siguen en su yarda.
+- **Formaciones por pestañas:** Ofensivas, Defensivas, Especiales y ⭐ Mías. Si buscas por nombre, busca en todas.
+- **Trazos libres más fáciles de encontrar:** debajo de las herramientas aparece el nombre de la que tienes elegida (✏️ Lápiz libre = trazo a mano). Nueva opción **«➜ Punta»** en Estilo para ponerle flecha o bloqueo (⊥) también al lápiz libre.
+- Con el video en pausa, los dibujos se ven completos (antes, uno recién hecho no se veía hasta reproducir). Al reproducir y al exportar se siguen dibujando solos.
+- La fila de botones debajo del video vuelve a caber en un renglón: el acomodo de la pantalla dividida ahora se elige en la pestaña Pizarra.
+
 ## 1.1.0 — Cortar, armar y transiciones
 - **✂ Cortar video:** abre un video largo (el partido completo), marca dónde empieza y termina cada jugada (**I** / **O**, **Enter** la agrega) y saca todos los fragmentos que quieras, de uno o de varios videos. Cada uno se puede ver antes con ▶. «Poner los fragmentos» los pone en la línea de tiempo, ya unidos, al final, al inicio o después del tramo actual.
 - **Quitar un pedazo:** en la línea de tiempo, **Shift + arrastrar** sobre la regla elige un pedazo (aunque abarque varios tramos) y **Supr** o «🗑 Quitar este pedazo» lo quita. Si dentro hay dibujos o audios, te avisa antes. Se deshace con ↶.
