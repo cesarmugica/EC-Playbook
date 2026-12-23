@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 APP_NAME = "EC-Playbook"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 
 try:  # lo genera windows/build.ps1
     from ecplaybook_build import BUILD_DATE  # type: ignore[import-not-found]
@@ -854,7 +854,8 @@ def open_app_window(url: str) -> None:
 from ecplaybook_update import Updater  # noqa: E402
 
 UPDATER = Updater(app=APP_NAME, repo="EC-Playbook", tag_prefix="v", current=APP_VERSION, folder=HOME / "updates", log=log,
-                  busy=lambda: "Espera a que termine de exportar el video." if JOBS.running() else "")
+                  busy=lambda: "Espera a que termine de exportar el video." if JOBS.running() else "",
+                  extra_args=lambda: ["/LANG=es"])  # igual que EC-Tube: el instalador en silencio, en español
 
 
 # ---------------------------------------------------------------------------

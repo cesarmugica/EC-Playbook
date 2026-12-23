@@ -1,5 +1,8 @@
 # Historial de versiones
 
+## 1.2.1 — «Buscar actualización» ya no se queda pegado
+- Arreglado: si no se podía revisar si hay versión nueva (sin internet, o GitHub no contestaba), «🔄 Buscar actualización» se quedaba en «⏳ Buscando…» para siempre, volviendo a preguntar cada segundo. Ahora te dice qué pasó y vuelve a intentar sola en 10 minutos (o cuando le des al botón).
+
 ## 1.2.0 — Pizarra igual que el video
 - **Mover la pizarra de yardas:** con 🖐 **arrastra el campo** y corre las yardas, para que la pizarra quede igual que el video. La línea de golpeo se queda en su lugar y la formación sigue alineada con ella.
 - **Línea de primera y diez:** arrástrala directamente en la pizarra para cambiar las yardas por avanzar. También hay «y gol».

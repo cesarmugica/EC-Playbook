@@ -86,7 +86,12 @@ class Updater:
                 self.latest = best[0] if best else ""
                 self.state = "uptodate"
         except Exception as exc:  # noqa: BLE001
-            self.state, self.error = "error", "No se pudo buscar actualización (¿sin internet?)."
+            code = getattr(exc, "code", None)
+            self.state = "error"
+            self.error = ("GitHub no encontró la página de versiones de la app (el repositorio debe ser público)."
+                          if code == 404 else "No se pudo buscar actualización (¿sin internet?).")
+            # no volver a preguntar en cada vuelta: reintenta sola en 10 minutos (o con el botón)
+            self.checked = time.time() - CHECK_EVERY + 600
             self.log(f"Buscar actualización: {exc}")
 
     # ---------- instalar ----------

@@ -1565,25 +1565,36 @@ document.addEventListener('keydown', e => {
 
 // ---------- actualizaciones y arranque ----------
 // Busca al abrir la app y cada hora; «🔄 Buscar actualización» busca en ese momento y siempre dice el resultado.
-let updManual = false;
+let updManual = false, installing = false;
 async function pollUpdate() {
-  let u; try { u = await api('/api/update'); } catch (_) { return; }
+  let u;
+  try { u = await api('/api/update'); } catch (_) {
+    if (installing) {  // como EC-Tube: la app se cerró para actualizarse; la versión nueva abre su propia ventana y esta se cierra
+      $('#updateBox').hidden = false; $('#updateButton').hidden = true;
+      $('#updateText').textContent = 'Instalando la versión nueva… se abrirá una ventana nueva. Esta se cierra sola.';
+      VIDEOS.forEach(v => v.pause());
+      setTimeout(() => window.close(), 1500);
+    }
+    return;
+  }
+  installing = u.state === 'installing';
   const box = $('#updateBox'), btn = $('#bCheckUpd');
   $('#verLabel').textContent = 'v' + (u.current || INFO.version || '');
   btn.disabled = u.state === 'checking' || u.state === 'downloading' || u.state === 'installing';
   $('#updIcon').textContent = u.state === 'checking' ? '⏳' : '🔄';
-  btn.querySelector('.t').textContent = u.state === 'checking' ? ' Buscando…' : ' Buscar actualización';
-  if (u.state === 'checking') { setTimeout(pollUpdate, 700); return; }
-  if (u.state === 'available') { box.hidden = false; $('#updateText').textContent = `Hay versión nueva: ${u.latest} (tienes ${u.current})`; $('#updateButton').hidden = false; }
-  else if (u.state === 'downloading') { box.hidden = false; $('#updateText').textContent = `Bajando ${u.latest}… ${u.percent ?? ''}%`; $('#updateButton').hidden = true; setTimeout(pollUpdate, 1000); }
-  else if (u.state === 'installing') { box.hidden = false; $('#updateText').textContent = 'Instalando… la app se cierra y se vuelve a abrir sola.'; $('#updateButton').hidden = true; }
+  btn.querySelector('.t').textContent = u.state === 'checking' ? ' Buscando…' : u.state === 'error' ? ' Buscar actualización (falló)' : ' Buscar actualización';
+  btn.title = u.state === 'error' ? (u.error || '') + ' Dale para intentar otra vez.' : 'Buscar actualización: revisa en internet si hay una versión nueva de EC-Playbook';
+  if (u.state === 'available') { box.hidden = false; $('#updateText').textContent = `Hay versión nueva: ${u.latest} (tienes ${u.current})` + (u.busy ? ' ⏳ ' + u.busy : ''); $('#updateButton').hidden = false; $('#updateButton').disabled = !!u.busy; }
+  else if (u.state === 'downloading') { box.hidden = false; $('#updateText').textContent = `Bajando ${u.latest}… ${u.percent ?? ''}%`; $('#updateButton').hidden = true; }
+  else if (u.state === 'installing') { box.hidden = false; $('#updateText').textContent = `Instalando ${u.latest}… la app se cierra y se vuelve a abrir sola.`; $('#updateButton').hidden = true; }
   else box.hidden = true;
-  if (updManual && u.state !== 'downloading' && u.state !== 'installing') {
+  if (updManual && !['checking', 'downloading', 'installing'].includes(u.state)) {
     updManual = false;
     if (u.state === 'uptodate') say(`✅ Ya tienes la versión más nueva (${u.current}).`);
     else if (u.state === 'available') say(`⬆ Hay versión nueva: ${u.latest}. Dale «⬆ Actualizar» arriba.`, false, 6000);
-    else if (u.state === 'error') say(u.error || 'No se pudo buscar actualización (¿sin internet?).', true, 6000);
+    else if (u.state === 'error') say(u.error || 'No se pudo buscar actualización (¿sin internet?).', true, 7000);
   } else if (u.error && u.state === 'available') say(u.error, true);
+  if (['checking', 'downloading', 'installing'].includes(u.state)) setTimeout(pollUpdate, u.state === 'checking' ? 700 : 1000);
 }
 async function checkUpdate(manual) {
   updManual = manual;
@@ -1593,8 +1604,10 @@ async function checkUpdate(manual) {
 $('#bCheckUpd').addEventListener('click', () => checkUpdate(true));
 $('#updateButton').addEventListener('click', async () => {
   if (exporting) { say('Espera a que termine de exportar.'); return; }
-  await save();
-  try { await api('/api/update/install', {}); pollUpdate(); } catch (e) { say(e.message, true); }
+  if (Live.on) { say('Termina primero el modo en vivo (⏹ Terminar) para no perder la grabación.'); return; }
+  if (Voice.rec) { say('Termina primero la narración (⏹ Terminar narración) para no perder tu voz.'); return; }
+  pause(); dirty = true; await save();  // tu proyecto queda guardado antes de cerrar
+  try { await api('/api/update/install', {}); installing = true; pollUpdate(); } catch (e) { say(e.message, true); }
 });
 window.addEventListener('beforeunload', () => {
   if (P && dirty) { try { fetch('/api/project/save', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({project: P})}); } catch (_) {} }
