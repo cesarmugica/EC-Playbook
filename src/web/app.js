@@ -195,6 +195,7 @@ function tick(now) {
   }
   draw();
   timeUI();
+  Cut.tick();
   requestAnimationFrame(tick);
 }
 
@@ -239,6 +240,23 @@ function draw() {
   const hide = Draw.dragging ? null : null;
   PB.drawAll(ctx, marksAbs(), T, {layout: lay, selected: sel && sel.kind === 'mark' ? sel.id : null, hide});
   if (Draw.draft) { const st = {...Draw.draft, T0: T, dur: 9999, anim: 'none'}; PB.drawAll(ctx, [st], T, {layout: lay}); }
+  drawTrans(ctx, T);
+}
+// Transiciones entre tramos (fundido a negro / destello blanco): medio fundido al final del anterior y medio al inicio
+function transAt(t) {
+  if (!P || P.seq.length < 2) return null;
+  const st = starts();
+  for (let i = 1; i < P.seq.length; i++) {
+    const tin = P.seq[i].tin;
+    if (!tin || (tin.type !== 'black' && tin.type !== 'white')) continue;
+    const h = Math.min(clamp(+tin.dur || 0.6, 0.1, 3) / 2, segDur(P.seq[i]) / 2, segDur(P.seq[i - 1]) / 2), d = Math.abs(t - st[i]);
+    if (d < h) return {color: tin.type === 'white' ? '#ffffff' : '#000000', a: 1 - d / h};
+  }
+  return null;
+}
+function drawTrans(ctx, t) {
+  const tr = transAt(t); if (!tr) return;
+  ctx.save(); ctx.globalAlpha = clamp(tr.a, 0, 1); ctx.fillStyle = tr.color; ctx.fillRect(0, 0, W, H); ctx.restore();
 }
 
 // ---------- dibujar sobre el escenario ----------
@@ -459,15 +477,47 @@ function renderTimeline() {
     const len = a.len || a.duration || 1;
     return `<div class="abar ${a.kind === 'sfx' ? 'sfx' : ''} ${sel && sel.kind === 'audio' && sel.id === a.id ? 'sel' : ''}" data-audio="${a.id}" style="left:${A * pxs}px;width:${Math.max(8, len * pxs)}px" title="${esc(a.name || '')} · ${fmt(A)}">${a.kind === 'voice' ? '🎙' : '🔊'} ${esc(a.name || '')}</div>`;
   }).join('');
+  Range.draw();
   timeUI();
 }
+const Range = {
+  a: 0, b: 0,
+  on() { return this.b - this.a >= 0.05; },
+  set(a, b) { this.a = a; this.b = b; this.draw(); },
+  clear() { this.a = this.b = 0; this.draw(); renderSide(); },
+  draw() { const el = $('#tlRange'); el.hidden = !this.on(); el.style.left = this.a * pxs + 'px'; el.style.width = (this.b - this.a) * pxs + 'px'; },
+  async remove() {
+    if (!this.on()) return;
+    const a = this.a, b = Math.min(this.b, total());
+    const st = starts();
+    const doomed = new Set();
+    snapshot();
+    splitAt(b); splitAt(a);
+    const st2 = starts();
+    P.seq.forEach((sg, i) => { const s0 = st2[i], s1 = s0 + segDur(sg); if (s0 >= a - 0.01 && s1 <= b + 0.01) doomed.add(sg.id); });
+    const lostM = P.marks.filter(m => doomed.has(m.seg)).length, lostA = P.audio.filter(x => doomed.has(x.seg)).length;
+    if (!doomed.size) { undoStack.pop(); restore(undoStack.length ? undoStack[undoStack.length - 1] : JSON.stringify(P)); return; }
+    if (lostM || lostA) {
+      const ok = await ask('¿Quitar este pedazo?', `De ${fmt(a)} a ${fmt(b)} (${fmt(b - a)}).\nSe quitan también: ${lostM ? lostM + ' dibujo(s)' : ''}${lostM && lostA ? ' y ' : ''}${lostA ? lostA + ' audio(s)' : ''} que empiezan dentro.\nTus archivos de video no se tocan. Puedes deshacerlo con ↶.`, '🗑 Quitar', 'Cancelar', true);
+      if (!ok) { restore(undoStack.pop()); return; }
+    }
+    P.seq = P.seq.filter(sg => !doomed.has(sg.id));
+    P.marks = P.marks.filter(m => !doomed.has(m.seg)); P.audio = P.audio.filter(x => !doomed.has(x.seg));
+    void st;
+    this.a = this.b = 0; sel = null; changed(); setT(Math.min(a, total()));
+    say(`✂ Pedazo quitado (${fmt(b - a)}). ↶ Deshacer lo regresa.`);
+  },
+};
 const TL = {
   drag: null,
   down(e) {
     if (!P || Live.on) return;
     const x = e.clientX - $('#tlInner').getBoundingClientRect().left, t = clamp(x / pxs, 0, total());
     const blk = e.target.closest('[data-seg],[data-mark],[data-audio]'), grip = e.target.dataset.grip;
-    if (!blk) { pause(); setT(t); this.drag = {kind: 'scrub'}; $('#tlScroll').setPointerCapture(e.pointerId); return; }
+    if (e.shiftKey && (!blk || e.target.closest('#tlRuler'))) {  // Shift + arrastrar: elegir un pedazo para quitarlo
+      pause(); Range.set(t, t); this.drag = {kind: 'range', a: t}; $('#tlScroll').setPointerCapture(e.pointerId); return;
+    }
+    if (!blk) { pause(); if (Range.on()) Range.clear(); setT(t); this.drag = {kind: 'scrub'}; $('#tlScroll').setPointerCapture(e.pointerId); return; }
     if (blk.dataset.seg) {
       const s = P.seq.find(x => x.id === blk.dataset.seg);
       sel = {kind: 'seg', id: s.id}; setSideTab('sel');
@@ -490,6 +540,7 @@ const TL = {
     const d = this.drag; if (!d) return;
     const x = e.clientX - $('#tlInner').getBoundingClientRect().left, dt = (x - (d.x0 || 0)) / pxs;
     if (d.kind === 'scrub') { setT(clamp(x / pxs, 0, total())); return; }
+    if (d.kind === 'range') { const t = clamp(x / pxs, 0, total()); Range.set(Math.min(d.a, t), Math.max(d.a, t)); setT(t); return; }
     if (Math.abs(x - d.x0) > 2) d.moved = true;
     if (!d.moved) return;
     if (d.kind === 'segGrip') {
@@ -504,6 +555,7 @@ const TL = {
   },
   up() {
     const d = this.drag; this.drag = null; if (!d || d.kind === 'scrub') return;
+    if (d.kind === 'range') { if (Range.b - Range.a < 0.05) Range.clear(); else { setSideTab('sel'); say('Pedazo elegido: «🗑 Quitar este pedazo» (o Supr) lo quita.'); } return; }
     if (d.moved) changed(); else undoStack.pop();
   },
 };
@@ -516,7 +568,7 @@ window.addEventListener('resize', () => renderTimeline());
 
 // ---------- tramos: agregar, congelar, dividir, cámara lenta ----------
 function newClip(c) {
-  return {id: uid(), type: 'clip', path: c.path, name: c.name, token: c.token, playable: c.playable, srcAudio: c.audio, w: c.w, h: c.h, fps: c.fps,
+  return {id: uid(), grp: uid(), type: 'clip', path: c.path, name: c.name, token: c.token, playable: c.playable, srcAudio: c.audio, w: c.w, h: c.h, fps: c.fps,
     srcDur: c.duration, in: 0, out: c.duration, speed: 1, vol: 1, zoom: null, layout: 'video'};
 }
 async function addVideos() {
@@ -628,6 +680,14 @@ function renderSide() {
   if (sideTab === 'board') return renderBoard(box);
   if (sideTab === 'snd') return renderSounds(box);
   if (sideTab === 'help') return renderHelp(box);
+  if (sideTab === 'chan') return renderChannel(box);
+  if (Range.on()) {
+    box.innerHTML = `<div class="card"><h3>✂ Pedazo elegido</h3><p>De <b>${fmt(Range.a)}</b> a <b>${fmt(Range.b)}</b> (${fmt(Range.b - Range.a)}). Puede abarcar varios tramos.</p>
+      <div class="btnrow"><button type="button" class="danger" id="rDel">🗑 Quitar este pedazo</button><button type="button" class="secondary" id="rNo">Cancelar</button></div>
+      <p>Tip: Shift + arrastrar en la regla de tiempo elige otro pedazo.</p></div>`;
+    $('#rDel').onclick = () => Range.remove(); $('#rNo').onclick = () => Range.clear();
+    return;
+  }
   const it = findSel();
   if (!it) {
     box.innerHTML = `<div class="card"><h3>${esc(P.name)}</h3><p>Duración: <b>${fmt(total())}</b> · ${P.seq.length} tramo(s) · ${P.marks.length} dibujo(s) · ${P.audio.length} audio(s)</p>
@@ -654,6 +714,10 @@ function renderSeg(box, s) {
       ${+s.speed !== 1 ? `<label class="switch"><input type="checkbox" id="sSlowA" ${s.slowAudio ? 'checked' : ''}><i></i>Sonido también en cámara lenta</label>` : ''}` : '<p>Este video no trae sonido.</p>'}`
     : `<div class="field"><label>Duración del congelado (segundos)</label><input type="number" id="sDur" step="0.5" min="0.2" value="${num(s.dur, 1)}"></div>`}
     </div>
+    ${P.seq.indexOf(s) > 0 ? `<div class="card"><h3>🎞 Transición al entrar a este tramo</h3>
+      <div class="row2"><div class="field"><label>Tipo</label><select id="sTr"><option value="">Corte directo</option><option value="black">Fundido a negro</option><option value="white">Destello blanco</option></select></div>
+      <div class="field"><label>Duración (s)</label><input type="number" id="sTrD" min="0.2" max="3" step="0.1" value="${num((s.tin && s.tin.dur) || 0.6, 1)}"></div></div>
+      <button type="button" class="secondary" id="sTrAll" title="Pone esta misma transición en cada cambio entre jugadas (no dentro de una misma jugada)">Usarla en todos los cambios de jugada</button></div>` : ''}
     <div class="card"><h3>🔍 Acercar (zoom)</h3>
       <div class="field"><label>Acercamiento: <b id="zT">${num(z.s, 2)}×</b></label><input type="range" id="zS" min="1" max="3" step="0.05" value="${z.s}"></div>
       <div class="row2"><div class="field"><label>Izquierda ↔ derecha</label><input type="range" id="zX" min="0" max="1" step="0.01" value="${z.cx}"></div><div class="field"><label>Arriba ↕ abajo</label><input type="range" id="zY" min="0" max="1" step="0.01" value="${z.cy}"></div></div>
@@ -661,6 +725,14 @@ function renderSeg(box, s) {
     <div class="card"><h3>Tramo</h3><div class="btnrow"><button type="button" class="secondary" id="sLeft">← Antes</button><button type="button" class="secondary" id="sRight">Después →</button></div>
       <div class="btnrow"><button type="button" class="secondary" id="sDup">⧉ Duplicar</button><button type="button" class="danger" id="sDel">🗑 Quitar</button></div></div>`;
   const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
+  if ($('#sTr')) $('#sTr').value = (s.tin && s.tin.type) || '';
+  const setTr = () => edit(() => { const ty = $('#sTr').value; s.tin = ty ? {type: ty, dur: clamp(+$('#sTrD').value || 0.6, 0.2, 3)} : null; });
+  on('#sTr', 'change', setTr); on('#sTrD', 'change', setTr);
+  on('#sTrAll', 'click', () => {
+    const ty = $('#sTr').value, d = clamp(+$('#sTrD').value || 0.6, 0.2, 3); let n = 0;
+    edit(() => { P.seq.forEach((x, i) => { if (i && (x.grp !== P.seq[i - 1].grp || x.lib || P.seq[i - 1].lib)) { x.tin = ty ? {type: ty, dur: d} : null; n++; } }); });
+    say(n ? `🎞 Transición puesta en ${n} cambio(s) de jugada.` : 'No hay cambios entre jugadas distintas todavía.');
+  });
   on('#sIn', 'change', e => edit(() => { s.in = clamp(+e.target.value, 0, s.out - 0.1); }));
   on('#sOut', 'change', e => edit(() => { s.out = clamp(+e.target.value, s.in + 0.1, s.srcDur || 1e9); }));
   on('#sInHere', 'click', () => { const info = segAt(T); if (!info || info.seg !== s) { say('Pon la aguja dentro de este tramo.'); return; } const src = srcTime(info, T); edit(() => { s.in = num(src, 3); }); });
@@ -847,6 +919,183 @@ async function manageFormations() {
 }
 async function loadForms() { try { const d = await api('/api/formations'); FORMS = {bank: d.bank || [], mine: d.mine || []}; } catch (_) {} }
 
+// 🎬 biblioteca del canal: intros, outros y cortinillas
+let CHANNEL = [];
+const KIND = {intro: '⏮ Intro', outro: 'Outro ⏭', transicion: '🎞 Cortinilla / transición', otro: '🎬 Otro'};
+async function loadChannel() { try { CHANNEL = (await api('/api/channel')).items || []; } catch (_) {} }
+function libSeg(it) { const c = newClip({...it, audio: it.audio}); c.lib = it.id; c.name = it.name; return c; }
+function insertSegAt(t, seg) {  // en la aguja: si cae a media jugada, la corta ahí
+  const info = segAt(t);
+  if (!info) { P.seq.push(seg); return; }
+  const L = t - info.start;
+  if (L < 0.05) P.seq.splice(info.i, 0, seg);
+  else if (L > segDur(info.seg) - 0.05) P.seq.splice(info.i + 1, 0, seg);
+  else { splitAt(t); P.seq.splice(info.i + 1, 0, seg); }
+}
+function renderChannel(box) {
+  box.innerHTML = `<div class="card"><h3>🎬 Biblioteca del canal</h3><p>Tus animaciones de siempre: intro, outro y cortinillas para poner entre jugadas. Se guardan aquí una vez y las usas en todos tus proyectos. (Solo se guarda dónde está el archivo; tu video no se mueve.)</p>
+    <div class="row2"><select id="chKind">${Object.entries(KIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><button type="button" id="chAdd">➕ Agregar…</button></div></div>
+    ${CHANNEL.length ? CHANNEL.map(it => `<div class="chan"><div><b>${esc(it.name)}</b><small>${KIND[it.kind] || ''} · ${fmt(it.duration)}${it.missing ? ' · <span class="warn">ya no está en su carpeta</span>' : ''}</small></div>
+      <button type="button" class="secondary" data-cp="${it.id}" title="Verla">▶</button>
+      <div class="acts">${it.missing ? '' : `<button type="button" data-ci="${it.id}" title="Donde está la aguja">⤵ Aquí</button><button type="button" class="secondary" data-cs="${it.id}">⏮ Inicio</button><button type="button" class="secondary" data-ce="${it.id}">Final ⏭</button><button type="button" class="secondary" data-cb="${it.id}" title="Entre cada jugada">↔ Entre jugadas</button>`}
+      <button type="button" class="secondary" data-cr="${it.id}" title="Cambiar nombre">✏️</button><button type="button" class="secondary" data-cx="${it.id}" title="Quitar de la biblioteca">🗑</button></div></div>`).join('') : '<p class="muted">Todavía no hay animaciones. Agrega tu intro, tu outro o tu cortinilla.</p>'}`;
+  $('#chAdd').onclick = async () => {
+    let r; try { r = await api('/api/channel/add', {kind: $('#chKind').value}); } catch (e) { say(e.message, true); return; }
+    CHANNEL = r.items; renderSide();
+    (r.jobs || []).forEach(j => waitChannelProxy(j.job));
+    if (r.errors.length) say(r.errors.join(' · '), true, 7000); else if (r.added) say(`🎬 ${r.added} animación(es) en tu biblioteca.`);
+  };
+  const byId = id => CHANNEL.find(x => x.id === id);
+  box.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => { const it = byId(b.dataset.cp); if (it && it.token) Cut.open({...it, audio: it.audio}, true); });
+  box.querySelectorAll('[data-ci]').forEach(b => b.onclick = () => { if (!P) return; const it = byId(b.dataset.ci); const sg = libSeg(it); edit(() => insertSegAt(T, sg)); sel = {kind: 'seg', id: sg.id}; renderAll(); });
+  box.querySelectorAll('[data-cs]').forEach(b => b.onclick = () => { if (!P) return; const sg = libSeg(byId(b.dataset.cs)); edit(() => { P.seq.unshift(sg); }); });
+  box.querySelectorAll('[data-ce]').forEach(b => b.onclick = () => { if (!P) return; const sg = libSeg(byId(b.dataset.ce)); edit(() => { P.seq.push(sg); }); });
+  box.querySelectorAll('[data-cb]').forEach(b => b.onclick = async () => {
+    if (!P) return;
+    const it = byId(b.dataset.cb), cuts = [];
+    P.seq.forEach((x, i) => { if (i && x.grp !== P.seq[i - 1].grp && !x.lib && !P.seq[i - 1].lib) cuts.push(i); });
+    if (!cuts.length) { say('No hay cambios entre jugadas distintas (cada video o fragmento que agregas cuenta como una jugada).'); return; }
+    if (!(await ask('↔ Entre cada jugada', `Pongo «${it.name}» en los ${cuts.length} cambio(s) entre jugadas.\nNo se pone dentro de una misma jugada (congelados, cámara lenta o pedazos de un mismo fragmento).`, 'Ponerla', 'Cancelar'))) return;
+    edit(() => { cuts.reverse().forEach(i => P.seq.splice(i, 0, libSeg(it))); });
+    say(`🎬 «${it.name}» puesta en ${cuts.length} cambio(s) de jugada.`);
+  });
+  box.querySelectorAll('[data-cr]').forEach(b => b.onclick = async () => {
+    const it = byId(b.dataset.cr), name = await prompt2('✏️ Nombre', 'Nuevo nombre para la animación:', it.name);
+    if (!name || !name.trim()) return;
+    try { CHANNEL = (await api('/api/channel/update', {id: it.id, name})).items; renderSide(); } catch (e) { say(e.message, true); }
+  });
+  box.querySelectorAll('[data-cx]').forEach(b => b.onclick = async () => {
+    const it = byId(b.dataset.cx);
+    if (!(await ask('¿Quitarla de la biblioteca?', `«${it.name}»\nSe quita de la lista de tu canal.\nNo se borra: el archivo de video de tu PC, ni donde ya la pusiste en tus proyectos.`, 'Quitar', 'Cancelar', true))) return;
+    try { CHANNEL = (await api('/api/channel/update', {id: it.id, remove: true})).items; renderSide(); } catch (e) { say(e.message, true); }
+  });
+}
+async function waitChannelProxy(job) {
+  for (;;) {
+    await new Promise(r => setTimeout(r, 1000));
+    let j; try { j = (await api('/api/job/' + job)).job; } catch (_) { return; }
+    if (j.status !== 'running') { await loadChannel(); if (sideTab === 'chan') renderSide(); return; }
+  }
+}
+
+// ✂ cortar video: de un video largo, marca los pedazos que quieres y ponlos en la línea de tiempo
+const Cut = {
+  clip: null, frags: [], a: null, b: null, preview: false,
+  v: $('#cutVideo'),
+  async open(clip, preview = false) {
+    pause();
+    if (!clip) {
+      const info = P && P.seq.length ? segAt(T) : null;
+      const sg = sel && sel.kind === 'seg' ? findSel() : info && info.seg;
+      if (sg && sg.token && !sg.missing && !sg.lib) clip = {path: sg.path, name: sg.name, token: sg.token, playable: sg.playable, audio: sg.srcAudio, w: sg.w, h: sg.h, fps: sg.fps, duration: sg.srcDur};
+      else { clip = await this.pick(); if (!clip) return; }
+    }
+    this.preview = preview;
+    this.setClip(clip);
+    $('#cutBack').hidden = false;
+    ['#cutIn', '#cutOut', '#cutAdd', '#cutInsert', '#cutWhere', '#cutPick'].forEach(q => { $(q).hidden = preview; });
+    $('.cutside').hidden = preview;
+    $('#cutTitle').textContent = preview ? '▶ ' + clip.name : '✂ Cortar video';
+  },
+  setClip(clip) {
+    this.clip = clip; this.a = this.b = null;
+    this.v.src = '/media/' + clip.token; this.v.currentTime = 0;
+    $('#cutName').textContent = `${clip.name} · ${fmt(clip.duration)}`;
+    this.render();
+  },
+  async pick() {
+    let res; try { res = await api('/api/pick', {kind: 'video'}); } catch (e) { say(e.message, true); return null; }
+    const it = (res.items || []).find(i => i.ok);
+    if (!it) { const bad = (res.items || []).find(i => !i.ok); if (bad) say(bad.error, true); return null; }
+    if (it.job) {
+      say('⏳ Preparando el video para verlo aquí (solo la primera vez)…', false, 120000);
+      for (;;) { await new Promise(r => setTimeout(r, 800)); const j = (await api('/api/job/' + it.job)).job; if (j.status === 'done') { it.clip.token = j.clip.token; break; } if (j.status === 'error') { say(j.error, true); return null; } }
+      say('');
+    }
+    return it.clip;
+  },
+  close() { this.v.pause(); $('#cutBack').hidden = true; },
+  fps() { return this.clip && this.clip.fps ? this.clip.fps : 30; },
+  mark(which) {
+    const t = Math.round(this.v.currentTime * 1000) / 1000;
+    if (which === 'a') { this.a = t; if (this.b != null && this.b <= t) this.b = null; } else { this.b = t; if (this.a == null || this.a >= t) this.a = Math.max(0, t - 5); }
+    this.render();
+  },
+  add() {
+    if (this.a == null || this.b == null || this.b - this.a < 0.1) return;
+    this.frags.push({clip: this.clip, in: this.a, out: this.b});
+    this.a = this.b = null; this.render();
+    say(`➕ Fragmento ${this.frags.length} agregado. Marca el siguiente o dale «Poner los fragmentos».`);
+  },
+  render() {
+    const D = this.clip ? this.clip.duration || 1 : 1;
+    const mine = this.frags.map((f, i) => [f, i]).filter(([f]) => this.clip && f.clip.path === this.clip.path);
+    $('#cutMarks').innerHTML = mine.map(([f, i]) => `<span style="left:${f.in / D * 100}%;width:${Math.max(0.3, (f.out - f.in) / D * 100)}%">${i + 1}</span>`).join('');
+    const sel = $('#cutSel');
+    sel.hidden = this.a == null;
+    if (this.a != null) { const b = this.b ?? this.v.currentTime; sel.style.left = (this.a / D * 100) + '%'; sel.style.width = (Math.max(0, b - this.a) / D * 100) + '%'; }
+    $('#cutSelT').textContent = this.a == null ? 'Marca el inicio y el fin' : `${fmt(this.a)} → ${this.b == null ? '…' : fmt(this.b)}${this.b != null ? ` (${fmt(this.b - this.a)})` : ''}`;
+    $('#cutAdd').disabled = !(this.a != null && this.b != null && this.b - this.a >= 0.1);
+    const multi = new Set(this.frags.map(f => f.clip.path)).size > 1;
+    $('#cutList').innerHTML = this.frags.length ? this.frags.map((f, i) => `<div class="cutitem"><b>${i + 1}</b><span>${fmt(f.in)} → ${fmt(f.out)} <span class="muted">(${fmt(f.out - f.in)})${multi ? ' · ' + esc(f.clip.name) : ''}</span></span><button type="button" class="secondary" data-fp="${i}" title="Ver">▶</button><button type="button" class="secondary" data-fx="${i}" title="Quitar de la lista">✕</button></div>`).join('') : '<p class="muted">Marca con <b>[ Inicio aquí</b> (I) y <b>Fin aquí ]</b> (O) y dale <b>➕ Agregar fragmento</b>. Puedes sacar varios de uno o de varios videos.</p>';
+    $('#cutCount').textContent = this.frags.length ? `(${this.frags.length} · ${fmt(this.frags.reduce((a, f) => a + f.out - f.in, 0))})` : '';
+    $('#cutInsert').disabled = !this.frags.length;
+  },
+  insert() {
+    if (!P || !this.frags.length) return;
+    const segs = this.frags.map(f => { const c = newClip(f.clip); c.in = f.in; c.out = f.out; return c; });
+    const where = $('#cutWhere').value;
+    edit(() => {
+      if (where === 'start') P.seq.unshift(...segs);
+      else if (where === 'here' && P.seq.length) { const info = segAt(T); P.seq.splice(info.i + 1, 0, ...segs); }
+      else P.seq.push(...segs);
+    });
+    pxsAuto = true; sel = {kind: 'seg', id: segs[0].id}; setT(segStart(segs[0].id) + 0.01);
+    say(`✂ ${segs.length} fragmento(s) en la línea de tiempo (${fmt(segs.reduce((a, s) => a + segDur(s), 0))}).`);
+    this.frags = []; this.close(); renderAll();
+  },
+  tick() {
+    if ($('#cutBack').hidden || !this.clip) return;
+    const D = this.clip.duration || 1;
+    $('#cutHead').style.left = (this.v.currentTime / D * 100) + '%';
+    $('#cutTime').textContent = `${fmt(this.v.currentTime)} / ${fmt(D)}`;
+    $('#cutPlay').textContent = this.v.paused ? '▶' : '⏸';
+    if (this.a != null && this.b == null) this.render();
+    if (this.stopAt != null && this.v.currentTime >= this.stopAt) { this.v.pause(); this.stopAt = null; }
+  },
+};
+$('#bCut').addEventListener('click', () => Cut.open());
+$('#cutClose').addEventListener('click', () => Cut.close());
+$('#cutPick').addEventListener('click', async () => { const c = await Cut.pick(); if (c) Cut.setClip(c); });
+$('#cutPlay').addEventListener('click', () => (Cut.v.paused ? Cut.v.play().catch(() => {}) : Cut.v.pause()));
+$('#cutBackF').addEventListener('click', () => { Cut.v.pause(); Cut.v.currentTime = Math.max(0, Cut.v.currentTime - 1 / Cut.fps()); });
+$('#cutFwdF').addEventListener('click', () => { Cut.v.pause(); Cut.v.currentTime = Cut.v.currentTime + 1 / Cut.fps(); });
+$('#cutIn').addEventListener('click', () => Cut.mark('a'));
+$('#cutOut').addEventListener('click', () => Cut.mark('b'));
+$('#cutAdd').addEventListener('click', () => Cut.add());
+$('#cutInsert').addEventListener('click', () => Cut.insert());
+$('#cutList').addEventListener('click', e => {
+  const p = e.target.closest('[data-fp]'), x = e.target.closest('[data-fx]');
+  if (p) { const f = Cut.frags[+p.dataset.fp]; if (f.clip.path !== Cut.clip.path) Cut.setClip(f.clip); Cut.v.currentTime = f.in; Cut.stopAt = f.out; Cut.v.play().catch(() => {}); }
+  if (x) { Cut.frags.splice(+x.dataset.fx, 1); Cut.render(); }
+});
+const cutSeek = e => { const r = $('#cutBar').getBoundingClientRect(); Cut.v.currentTime = clamp((e.clientX - r.left) / r.width, 0, 1) * (Cut.clip.duration || 0); };
+$('#cutBar').addEventListener('pointerdown', e => { if (!Cut.clip) return; Cut.v.pause(); cutSeek(e); $('#cutBar').setPointerCapture(e.pointerId); $('#cutBar').dataset.drag = '1'; });
+$('#cutBar').addEventListener('pointermove', e => { if ($('#cutBar').dataset.drag) cutSeek(e); });
+$('#cutBar').addEventListener('pointerup', () => { delete $('#cutBar').dataset.drag; });
+document.addEventListener('keydown', e => {
+  if ($('#cutBack').hidden || !$('#askBack').hidden || e.target.closest('input, textarea, select')) return;
+  const k = e.key;
+  if (k === 'Escape') { e.preventDefault(); Cut.close(); }
+  else if (k === ' ') { e.preventDefault(); if (e.target.closest('button')) e.target.blur(); $('#cutPlay').click(); }
+  else if (Cut.preview) return;
+  else if (k === 'i' || k === 'I') Cut.mark('a');
+  else if (k === 'o' || k === 'O') Cut.mark('b');
+  else if (k === 'Enter') { e.preventDefault(); Cut.add(); }
+  else if (k === 'ArrowLeft') { e.preventDefault(); $('#cutBackF').click(); }
+  else if (k === 'ArrowRight') { e.preventDefault(); $('#cutFwdF').click(); }
+}, true);
+
 // 🔊 sonidos
 const preview = new Audio();
 function renderSounds(box) {
@@ -861,6 +1110,7 @@ function renderSounds(box) {
 }
 function renderHelp(box) {
   box.innerHTML = `<div class="card"><h3>⌨ Atajos</h3><p><b>Espacio</b> reproducir / pausa · <b>← →</b> un cuadro · <b>Shift + ← →</b> 1 segundo<br><b>Ctrl+Z / Ctrl+Y</b> deshacer / rehacer · <b>Supr</b> borra lo elegido<br>Letras de herramientas: ${Object.values(PB.TOOLS).map(t => `<b>${t.key}</b> ${esc(t.name.split(' (')[0])}`).join(' · ')}<br><b>Shift</b> al dibujar: líneas rectas a 15° y figuras parejas.</p></div>
+    <div class="card"><h3>✂ Cortar y armar</h3><p><b>✂ Cortar video</b>: abre un video largo, marca <b>I</b> (inicio) y <b>O</b> (fin), <b>Enter</b> agrega el fragmento; saca los que quieras y «Poner los fragmentos» los une en la línea de tiempo.<br><b>Quitar un pedazo</b>: <b>Shift + arrastrar</b> en la regla de tiempo y <b>Supr</b> (o «🗑 Quitar este pedazo»).<br><b>🎬 Canal</b>: guarda tu intro, outro y cortinillas y ponlas donde está la aguja o <b>entre cada jugada</b>.<br><b>Transición</b>: elige un tramo y en «Transición al entrar» pon fundido a negro o destello blanco (o en todos los cambios de jugada).</p></div>
     <div class="card"><h3>🔴 En vivo</h3><p>Corre el video y explica como en la transmisión: <b>Espacio</b> congela / sigue, <b>S</b> cámara lenta, <b>←</b> regresa 5 s, <b>D</b> pizarra, <b>Supr</b> limpia, <b>Esc</b> termina. Las letras de las herramientas siguen funcionando. Tu voz se graba con el micrófono. Al terminar, todo queda en la línea de tiempo para que lo corrijas.</p></div>
     <div class="card"><h3>⬆ YouTube</h3><p>Exporta MP4 1080p (H.264 + AAC, como lo recomienda YouTube). Al exportar eliges dónde guardarlo (la próxima vez abre en la última carpeta que usaste). La 🖼 miniatura sale en 1280×720.</p></div>`;
 }
@@ -978,7 +1228,7 @@ const Live = {
     }
     const s = this.seg, i = P.seq.indexOf(s), lastSrc = this.v.currentTime;
     edit(() => {
-      const base = {path: s.path, name: s.name, token: s.token, playable: s.playable, srcAudio: s.srcAudio, w: s.w, h: s.h, fps: s.fps, srcDur: s.srcDur, vol: s.vol ?? 1, zoom: s.zoom ? {...s.zoom} : null};
+      const base = {grp: s.grp || uid(), path: s.path, name: s.name, token: s.token, playable: s.playable, srcAudio: s.srcAudio, w: s.w, h: s.h, fps: s.fps, srcDur: s.srcDur, vol: s.vol ?? 1, zoom: s.zoom ? {...s.zoom} : null};
       const before = this.src0 - s.in > 0.05 ? {...JSON.parse(JSON.stringify(s)), id: uid(), token: s.token, out: num(this.src0, 3)} : null;
       const segs = pieces.map(p => p.type === 'clip'
         ? {...base, id: uid(), type: 'clip', in: num(p.in, 3), out: num(p.out, 3), speed: p.speed, layout: p.layout, board: {...this.board}}
@@ -1070,11 +1320,13 @@ async function exportVideo() {
     for (let n = 0; n < N; n++) {
       if (job.cancel) throw new Error('Cancelado.');
       const t = n / fps, info = segAt(t), lay = layoutOf(info.seg), L = PB.LAYOUTS[lay];
-      const sig = lay + (L.board ? JSON.stringify(boardOf(info.seg)) : '') + PB.signature(marks, t, lay);
+      const tr = transAt(t);
+      const sig = lay + (L.board ? JSON.stringify(boardOf(info.seg)) : '') + PB.signature(marks, t, lay) + (tr ? tr.color + Math.round(tr.a * 60) : '');
       if (sig !== prev) {
         ctx.clearRect(0, 0, W, H);
         if (L.board) PB.drawField(ctx, L.board, L.orient, boardOf(info.seg));
         PB.drawAll(ctx, marks, t, {layout: lay});
+        drawTrans(ctx, t);
         const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
         await upload(`/api/export/frame?id=${job.id}&n=${n}`, 'frame', blob);
         frames.push(n); prev = sig;
@@ -1179,7 +1431,7 @@ function renderAll() { if (!P) return; renderTimeline(); renderSide(); transport
 // ---------- teclado ----------
 document.addEventListener('keyup', e => { if (e.key === ' ' && P && !e.target.closest('input, textarea, select')) e.preventDefault(); });
 document.addEventListener('keydown', e => {
-  if (!P || !$('#askBack').hidden || !$('#expBack').hidden) return;
+  if (!P || !$('#askBack').hidden || !$('#expBack').hidden || !$('#cutBack').hidden) return;
   if (e.target.closest('input, textarea, select')) return;
   const k = e.key;
   if (k === ' ' && e.target.closest('button')) e.target.blur();  // que la barra espaciadora no «presione» el botón que tenía el foco
@@ -1199,6 +1451,7 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === ' ') { e.preventDefault(); playing ? pause() : play(); return; }
   if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); pause(); setT(T + (k === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 1 / (P.fps || 30))); return; }
+  if ((k === 'Delete' || k === 'Backspace') && Range.on()) { e.preventDefault(); Range.remove(); return; }
   if ((k === 'Delete' || k === 'Backspace') && sel) {
     e.preventDefault();
     if (sel.kind === 'mark') edit(() => { P.marks = P.marks.filter(m => m.id !== sel.id); sel = null; });
@@ -1252,6 +1505,7 @@ window.addEventListener('beforeunload', () => {
   document.title = 'EC-Playbook ' + (INFO.version || '');
   try { SOUNDS = await (await fetch('/sonidos/sonidos.json')).json(); } catch (_) { SOUNDS = []; }
   await loadForms();
+  await loadChannel();
   renderTools();
   renderHome();
   setInterval(() => fetch('/api/ping').catch(() => {}), 20000);

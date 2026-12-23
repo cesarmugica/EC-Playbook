@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 APP_NAME = "EC-Playbook"
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.1.0"
 
 try:  # lo genera windows/build.ps1
     from ecplaybook_build import BUILD_DATE  # type: ignore[import-not-found]
@@ -436,6 +436,66 @@ def formation_delete(fid: str) -> None:
         MY_FORMATIONS.write_text(json.dumps([f for f in mine if f.get("id") != fid], ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+# ---------------------------------------------------------------------------
+# 🎬 Biblioteca del canal: tus intros, outros y cortinillas (solo se guarda la ruta; tus archivos no se tocan)
+# ---------------------------------------------------------------------------
+LIBRARY = OUT_ROOT / "Canal" / "biblioteca.json"
+LIB_LOCK = threading.Lock()
+LIB_KINDS = ("intro", "outro", "transicion", "otro")
+
+
+def library_items() -> list[dict]:
+    items = []
+    with contextlib.suppress(OSError, ValueError):
+        items = json.loads(LIBRARY.read_text(encoding="utf-8"))
+    out = []
+    for it in items if isinstance(items, list) else []:
+        src = Path(it.get("path") or "")
+        it = dict(it)
+        it["missing"] = not src.is_file()
+        if not it["missing"]:
+            proxy = proxy_for(src)
+            it["token"] = MEDIA.token(src if it.get("playable") or not proxy.is_file() else proxy)
+            it["needs_proxy"] = not it.get("playable") and not proxy.is_file()
+        out.append(it)
+    return out
+
+
+def _library_write(items: list[dict]) -> None:
+    clean = [{k: v for k, v in it.items() if k not in ("token", "missing", "needs_proxy")} for it in items]
+    LIBRARY.parent.mkdir(parents=True, exist_ok=True)
+    if LIBRARY.is_file():
+        shutil.copy2(LIBRARY, LIBRARY.with_suffix(".anterior.json"))
+    LIBRARY.write_text(json.dumps(clean, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def library_add(clips: list[dict], kind: str) -> list[dict]:
+    with LIB_LOCK:
+        items = library_items()
+        for c in clips:
+            items.append({"id": uuid.uuid4().hex[:10], "name": c["name"][:60], "kind": kind if kind in LIB_KINDS else "otro",
+                          "path": c["path"], "duration": c["duration"], "w": c["w"], "h": c["h"], "fps": c["fps"],
+                          "audio": c["audio"], "playable": c["playable"]})
+        _library_write(items)
+    return library_items()
+
+
+def library_update(item_id: str, name: str | None, kind: str | None, remove: bool = False) -> list[dict]:
+    """Cambia nombre/tipo o la QUITA de la biblioteca (el archivo de video no se borra)."""
+    with LIB_LOCK:
+        items = library_items()
+        if remove:
+            items = [it for it in items if it.get("id") != item_id]
+        for it in items:
+            if it.get("id") == item_id:
+                if name:
+                    it["name"] = name.strip()[:60]
+                if kind in LIB_KINDS:
+                    it["kind"] = kind
+        _library_write(items)
+    return library_items()
+
+
 def safe_name(text: str) -> str:
     text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", text or "").strip(" .")
     return text[:90] or "Jugada"
@@ -520,8 +580,20 @@ def build_export_args(project: dict, overlay_list: Path | None, out: Path, fps: 
     if not seq:
         raise RuntimeError("No hay videos en la línea de tiempo (o ya no están en su carpeta).")
     n = 0
+
+    def trans(seg: dict | None) -> tuple[str, float]:
+        t = (seg or {}).get("tin") or {}
+        if t.get("type") not in ("black", "white"):
+            return "", 0.0
+        return t["type"], max(0.1, min(3.0, float(t.get("dur") or 0.6)))
+
     for i, seg in enumerate(seq):
         dur = seg_duration(seg)
+        t_in, d_in = trans(seg) if i > 0 else ("", 0.0)
+        t_out, d_out = trans(seq[i + 1]) if i + 1 < len(seq) else ("", 0.0)
+        h_in, h_out = min(d_in / 2, dur / 2), min(d_out / 2, dur / 2)
+        vfade = ""  # la imagen del fundido va en la capa de dibujos (ver app.js transAt): así cubre todo
+        afade = (f",afade=t=in:st=0:d={h_in:.3f}" if h_in else "") + (f",afade=t=out:st={dur - h_out:.3f}:d={h_out:.3f}" if h_out else "")
         total += dur
         src = seg["path"]
         has_audio = bool(seg.get("audio", True))
@@ -530,19 +602,19 @@ def build_export_args(project: dict, overlay_list: Path | None, out: Path, fps: 
             at = max(0.0, float(seg.get("at") or 0))
             args += ["-ss", f"{at:.3f}", "-t", "1", "-i", src]
             chains.append(f"[{n}:v:0]{_place(seg, fps)},trim=end_frame=1,setpts=PTS-STARTPTS,"
-                          f"tpad=stop_mode=clone:stop_duration={dur:.3f},trim=duration={dur:.3f},format=yuv420p[v{i}]")
+                          f"tpad=stop_mode=clone:stop_duration={dur:.3f},trim=duration={dur:.3f},format=yuv420p{vfade}[v{i}]")
             chains.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={dur:.3f}[a{i}]")
         else:
             a, b = float(seg.get("in") or 0), float(seg.get("out") or 0)
             speed = max(0.1, float(seg.get("speed") or 1))
             args += ["-ss", f"{a:.3f}", "-t", f"{b - a + 0.25:.3f}", "-i", src]
             chains.append(f"[{n}:v:0]trim=end={b - a:.3f},setpts=(PTS-STARTPTS)/{speed:.5f},{_place(seg, fps)},"
-                          f"trim=duration={dur:.3f},format=yuv420p[v{i}]")
+                          f"trim=duration={dur:.3f},format=yuv420p{vfade}[v{i}]")
             # el sonido del video: en cámara lenta se apaga (sonaría arrastrado), salvo que se pida
             if has_audio and seg.get("srcAudio") and vol > 0 and (abs(speed - 1) < 0.01 or seg.get("slowAudio")):
                 tempo = "" if abs(speed - 1) < 0.01 else "," + _atempo(speed)
                 chains.append(f"[{n}:a:0]atrim=end={b - a:.3f},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
-                              f"{tempo},volume={vol:.3f},apad,atrim=duration={dur:.3f}[a{i}]")
+                              f"{tempo},volume={vol:.3f},apad,atrim=duration={dur:.3f}{afade}[a{i}]")
             else:
                 chains.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={dur:.3f}[a{i}]")
         concat_in += f"[v{i}][a{i}]"
@@ -924,6 +996,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/update":
             UPDATER.check()
             self.send_json(UPDATER.public())
+        elif path == "/api/channel":
+            self.send_json({"ok": True, "items": library_items()})
         elif path == "/api/formations":
             self.send_json({"ok": True, **formations()})
         elif path == "/api/projects":
@@ -1054,6 +1128,21 @@ class Handler(BaseHTTPRequestHandler):
                     exp.job.update(status="error", error="Cancelado.")
                     shutil.rmtree(exp.dir, ignore_errors=True)
             self.send_json({"ok": True})
+        elif path == "/api/channel/add":
+            files = pick_files("video")
+            good, errors, jobs = [], [], []
+            for f in files:
+                try:
+                    r = import_video(Path(f))
+                    good.append(r["clip"])
+                    if r.get("job"):
+                        jobs.append({"job": r["job"], "path": r["clip"]["path"]})
+                except RuntimeError as exc:
+                    errors.append(f"{Path(f).name}: {exc}")
+            items = library_add(good, str(data.get("kind") or "otro")) if good else library_items()
+            self.send_json({"ok": True, "items": items, "added": len(good), "errors": errors, "jobs": jobs})
+        elif path == "/api/channel/update":
+            self.send_json({"ok": True, "items": library_update(str(data.get("id") or ""), data.get("name"), data.get("kind"), bool(data.get("remove")))})
         elif path == "/api/formations/save":
             self.send_json({"ok": True, "formation": formation_save(data)})
         elif path == "/api/formations/delete":
@@ -1143,7 +1232,7 @@ def _selftest() -> int:
         base = {"path": str(clip), "srcAudio": True, "srcDur": info["duration"], "vol": 1}
         proj["seq"] = [{**base, "id": "a", "type": "clip", "in": 0, "out": 1.5, "speed": 1},
                        {**base, "id": "b", "type": "hold", "at": 1.5, "dur": 1, "layout": "lr", "zoom": {"s": 1.5, "cx": 0.5, "cy": 0.5}},
-                       {**base, "id": "c", "type": "clip", "in": 1.5, "out": 3, "speed": 0.5}]
+                       {**base, "id": "c", "type": "clip", "in": 1.5, "out": 3, "speed": 0.5, "tin": {"type": "black", "dur": 0.6}}]
         proj["audio"] = [{"id": "s", "kind": "sfx", "file": "silbato.mp3", "seg": "b", "at": 0.2, "vol": 1}]
         target = tmp / "salida.mp4"
         job = JOBS.new("selftest")

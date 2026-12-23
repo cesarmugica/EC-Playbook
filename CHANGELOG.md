@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.1.0 — Cortar, armar y transiciones
+- **✂ Cortar video:** abre un video largo (el partido completo), marca dónde empieza y termina cada jugada (**I** / **O**, **Enter** la agrega) y saca todos los fragmentos que quieras, de uno o de varios videos. Cada uno se puede ver antes con ▶. «Poner los fragmentos» los pone en la línea de tiempo, ya unidos, al final, al inicio o después del tramo actual.
+- **Quitar un pedazo:** en la línea de tiempo, **Shift + arrastrar** sobre la regla elige un pedazo (aunque abarque varios tramos) y **Supr** o «🗑 Quitar este pedazo» lo quita. Si dentro hay dibujos o audios, te avisa antes. Se deshace con ↶.
+- **🎬 Biblioteca del canal** (pestaña «Canal»): guarda una vez tu intro, tu outro y tus cortinillas y úsalas en todos tus proyectos: donde está la aguja, al inicio, al final o **entre cada jugada** con un solo clic. Quitarlas de la biblioteca no borra tus archivos.
+- **🎞 Transiciones:** fundido a negro o destello blanco al entrar a un tramo, con la duración que quieras, o en todos los cambios de jugada a la vez. El fundido cubre todo, también los dibujos y la pizarra, y el sonido baja y sube con él.
+
 ## 1.0.3 — Buscar actualización
 - EC-Playbook busca si hay versión nueva **en cuanto lo abres** (y luego cada hora mientras está abierto). Si hay, arriba aparece «⬆ Actualizar».
 - Nuevo botón **🔄 Buscar actualización** (arriba a la derecha): revisa en ese momento y siempre te dice el resultado: «Ya tienes la versión más nueva», «Hay versión nueva» o si no hay internet. Junto a él se ve qué versión tienes. Dentro del editor queda solo el ícono 🔄 para no amontonar los botones.

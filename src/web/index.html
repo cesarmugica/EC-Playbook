@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EC-Playbook</title>
-  <link rel="icon" href="/img/ecplaybook.png?v=1.0.3">
+  <link rel="icon" href="/img/ecplaybook.png?v=1.1.0">
   <style>
     :root {
       color-scheme: dark;
@@ -131,12 +131,13 @@
     .abar { position: absolute; top: 6px; bottom: 6px; border-radius: 6px; font-size: .72rem; font-weight: 700; padding: 3px 7px; overflow: hidden; white-space: nowrap; cursor: grab; background: #2f6b47; color: #fff; border: 2px solid transparent; user-select: none; }
     .abar.sfx { background: #7a4a1f; }
     .abar.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+    #tlRange { position: absolute; top: 0; bottom: 0; background: rgba(255, 122, 112, .18); border-left: 2px solid var(--danger); border-right: 2px solid var(--danger); pointer-events: none; z-index: 3; }
     #tlHead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); pointer-events: none; z-index: 4; }
     #tlHead::before { content: ""; position: absolute; top: 0; left: -6px; border: 7px solid transparent; border-top-color: var(--warn); }
 
     /* --- panel derecho --- */
     #side { border-left: 1px solid var(--border); background: var(--surface); overflow-y: auto; padding: 12px; display: grid; align-content: start; gap: 12px; }
-    .tabs2 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .tabs2 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
     .tabs2 button { padding: 7px 0; font-size: .8rem; background: var(--surface-2); color: var(--text); }
     .tabs2 button.on { background: var(--accent); color: #fff; }
     .card { display: grid; gap: 9px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
@@ -179,6 +180,33 @@
     #expBox h2 { margin: 0; }
     .bar { height: 12px; border-radius: 6px; background: var(--surface-3); overflow: hidden; }
     .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+    #cutBack { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: grid; place-items: center; z-index: 44; }
+    #cutBox { width: min(1280px, calc(100vw - 24px)); height: min(860px, calc(100vh - 24px)); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 10px; }
+    .cuthead { display: flex; align-items: center; gap: 10px; }
+    .cuthead h2 { margin: 0; font-size: 1.15rem; }
+    .cuthead .grow { flex: 1; }
+    .cutmain { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; min-height: 0; }
+    .cutview { background: #000; border-radius: 10px; display: grid; place-items: center; min-height: 0; overflow: hidden; }
+    .cutview video { max-width: 100%; max-height: 100%; display: block; }
+    .cutside { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 8px; min-height: 0; }
+    .cutside h3 { margin: 0; font-size: .95rem; }
+    .cutlist { overflow-y: auto; display: grid; align-content: start; gap: 6px; }
+    .cutitem { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px; align-items: center; background: var(--surface-2); border-radius: 8px; padding: 6px 8px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+    .cutitem b { color: var(--warn); }
+    .cutitem button { padding: 4px 8px; }
+    .cutbar { position: relative; height: 34px; background: var(--surface-2); border-radius: 8px; cursor: pointer; }
+    #cutMarks span { position: absolute; top: 4px; bottom: 4px; background: rgba(108, 76, 230, .55); border: 1px solid var(--accent-strong); border-radius: 4px; color: #fff; font-size: .7rem; font-weight: 800; padding: 0 4px; overflow: hidden; }
+    #cutSel { position: absolute; top: 0; bottom: 0; background: rgba(242, 201, 76, .28); border-left: 2px solid var(--warn); border-right: 2px solid var(--warn); }
+    #cutHead { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; pointer-events: none; }
+    .cutctl { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+    .cutctl .time { width: 130px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .cutctl small { opacity: .7; margin-left: 4px; }
+    .cutctl .sep { width: 1px; height: 26px; background: var(--border); margin: 0 4px; }
+    .chan { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; padding: 8px; border-radius: 10px; background: var(--surface-2); }
+    .chan b { font-size: .88rem; }
+    .chan small { display: block; color: var(--muted); }
+    .chan .acts { grid-column: 1 / -1; display: flex; gap: 4px; flex-wrap: wrap; }
+    .chan .acts button { padding: 5px 8px; font-size: .78rem; }
     #videos { position: fixed; left: -9999px; top: 0; width: 2px; height: 2px; overflow: hidden; }
   </style>
 </head>
@@ -247,6 +275,7 @@
         <span class="time" id="tTime">0:00.0 / 0:00.0</span>
         <span class="sep"></span>
         <button type="button" class="secondary" id="bAdd" title="Agregar uno o varios videos (jugada, intro, outro…)">🎞 Video</button>
+        <button type="button" class="secondary" id="bCut" title="Saca uno o varios fragmentos de un video largo y ponlos en la línea de tiempo">✂ Cortar video</button>
         <button type="button" class="secondary" id="bFreeze" title="Congela el cuadro aquí 3 segundos para explicar">❄ Congelar</button>
         <button type="button" class="secondary" id="bSplit" title="Corta el tramo en dos en este punto">✂ Dividir</button>
         <label class="switch" title="Pantalla dividida: el video de un lado y la pizarra (campo visto desde arriba) del otro"><input type="checkbox" id="boardOn"><i></i>🏈 Pizarra</label>
@@ -261,6 +290,7 @@
       <div class="tabs2" id="sideTabs">
         <button type="button" data-t="sel" class="on">Elegido</button>
         <button type="button" data-t="board">Pizarra</button>
+        <button type="button" data-t="chan" title="🎬 Biblioteca del canal: intros, outros y cortinillas">Canal</button>
         <button type="button" data-t="snd">Sonidos</button>
         <button type="button" data-t="help">Ayuda</button>
       </div>
@@ -278,6 +308,7 @@
           <div class="track" id="tlVideo"></div>
           <div class="track" id="tlMarks"></div>
           <div class="track" id="tlAudio"></div>
+          <div id="tlRange" hidden></div>
           <div id="tlHead"></div>
         </div>
       </div>
@@ -287,6 +318,30 @@
   <div id="videos" aria-hidden="true"></div>
   <div id="askBack" hidden><div id="askBox" role="dialog" aria-modal="true"><h2 id="askTitle"></h2><div class="body" id="askBody"></div><input type="text" id="askInput" hidden><div class="acts" id="askActs"></div></div></div>
   <div id="expBack" hidden><div id="expBox"><h2 id="expTitle">⬆ Exportando…</h2><div class="muted" id="expMsg"></div><div class="bar"><i id="expBar"></i></div><div class="btnrow" id="expActs"></div></div></div>
+  <div id="cutBack" hidden><div id="cutBox" role="dialog" aria-modal="true" aria-labelledby="cutTitle">
+    <div class="cuthead"><h2 id="cutTitle">✂ Cortar video</h2><span class="muted" id="cutName"></span><span class="grow"></span><button type="button" class="secondary" id="cutPick">📂 Otro video…</button><button type="button" class="secondary" id="cutClose">Cerrar</button></div>
+    <div class="cutmain">
+      <div class="cutview"><video id="cutVideo" preload="auto" playsinline></video></div>
+      <div class="cutside">
+        <h3>Fragmentos <span class="muted" id="cutCount"></span></h3>
+        <div class="cutlist" id="cutList"></div>
+        <div class="field"><label for="cutWhere">Ponerlos en la línea de tiempo</label><select id="cutWhere"><option value="end">Al final</option><option value="here">Después del tramo actual</option><option value="start">Al inicio</option></select></div>
+        <button type="button" id="cutInsert" disabled>➕ Poner los fragmentos</button>
+      </div>
+    </div>
+    <div class="cutbar" id="cutBar"><div id="cutMarks"></div><div id="cutSel" hidden></div><i id="cutHead"></i></div>
+    <div class="cutctl">
+      <button type="button" id="cutPlay" title="Reproducir / pausa (Espacio)">▶</button>
+      <button type="button" class="secondary" id="cutBackF" title="Un cuadro atrás (←)">◀︎ 1</button>
+      <button type="button" class="secondary" id="cutFwdF" title="Un cuadro adelante (→)">1 ▶︎</button>
+      <span class="time" id="cutTime">0:00.0</span>
+      <span class="sep"></span>
+      <button type="button" class="secondary" id="cutIn" title="El fragmento empieza aquí (I)">[ Inicio aquí <small>I</small></button>
+      <button type="button" class="secondary" id="cutOut" title="El fragmento termina aquí (O)">Fin aquí ] <small>O</small></button>
+      <span class="muted" id="cutSelT">—</span>
+      <button type="button" id="cutAdd" disabled title="Agregar el fragmento marcado a la lista (Enter)">➕ Agregar fragmento</button>
+    </div>
+  </div></div>
   <div id="toast" hidden role="status"></div>
   <script src="/board.js"></script>
   <script src="/app.js"></script>
