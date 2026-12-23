@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 1.0.2 — Guarda donde tú quieras
+- **⬆ Exportar** y **🖼 Miniatura** ahora abren el «Guardar como» de Windows: eliges la carpeta y el nombre. Si ya existe un archivo con ese nombre, Windows te pregunta si lo reemplazas.
+- La próxima vez, «Guardar como» abre en la última carpeta que elegiste.
+- Al terminar de exportar te dice en qué carpeta quedó, y «📂 Mostrar en la carpeta» te lleva ahí.
+
 ## 1.0.1 — Todo centrado
 - La pantalla de inicio (tus jugadas) y los controles debajo del video ahora quedan al centro, en vez de cargados a la izquierda.
 

@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 APP_NAME = "EC-Playbook"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 
 try:  # lo genera windows/build.ps1
     from ecplaybook_build import BUILD_DATE  # type: ignore[import-not-found]
@@ -598,8 +598,9 @@ def build_export_args(project: dict, overlay_list: Path | None, out: Path, fps: 
 class Export:
     """La ventana manda la capa de dibujos cuadro por cuadro (solo los cuadros que cambian); aquí se arma el MP4."""
 
-    def __init__(self, project: dict, fps: float) -> None:
+    def __init__(self, project: dict, fps: float, target: Path | None = None) -> None:
         self.job = JOBS.new("export", message="Dibujando la capa de trazos…")
+        self.target = target
         self.project = project
         self.fps = fps
         self.dir = WORK / self.job["id"]
@@ -627,19 +628,26 @@ class Export:
                 lines.append(f"file '{(self.dir / f'f{usable[-1]:07d}.png').as_posix()}'")
                 listing = self.dir / "capa.ffconcat"
                 listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            VIDEOS.mkdir(parents=True, exist_ok=True)
-            base = safe_name(self.project.get("name") or "Jugada")
-            out = VIDEOS / f"{base}.mp4"
-            k = 2
-            while out.exists():
-                out = VIDEOS / f"{base} ({k}).mp4"
-                k += 1
+            if self.target:  # el usuario eligió dónde (si ya existía, Windows ya le preguntó si lo reemplaza)
+                out = self.target
+            else:
+                VIDEOS.mkdir(parents=True, exist_ok=True)
+                base = safe_name(self.project.get("name") or "Jugada")
+                out = VIDEOS / f"{base}.mp4"
+                k = 2
+                while out.exists():
+                    out = VIDEOS / f"{base} ({k}).mp4"
+                    k += 1
             tmp = self.dir / "salida.mp4"
             args, total = build_export_args(self.project, listing, tmp, self.fps)
             job["message"] = "Armando el video (FFmpeg)…"
             _ffmpeg_progress(args, total, job, 0.05, 1.0, lambda: self.cancelled)
-            shutil.move(str(tmp), str(out))
-            job.update(status="done", progress=1.0, file=str(out), name=out.name, message="")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            part = out.with_name(out.name + ".guardando")
+            shutil.move(str(tmp), str(part))
+            os.replace(part, out)
+            SAVED_FILES.add(str(out.resolve()))
+            job.update(status="done", progress=1.0, file=str(out), name=out.name, folder=str(out.parent), message="")
             log(f"Exportado: {out}")
         except Exception as exc:  # noqa: BLE001
             job.update(status="error", error=str(exc))
@@ -691,6 +699,49 @@ def pick_files(kind: str) -> list[str]:
         CONFIG["last_folder"] = str(Path(files[0]).parent)
         save_config()
     return files
+
+
+SAVE_TARGETS: dict[str, Path] = {}  # lo que eligió el usuario en «Guardar como» (la ventana solo maneja la clave)
+SAVED_FILES: set[str] = set()       # lo que EC-Playbook guardó (solo eso se puede mostrar en la carpeta)
+
+
+def pick_save(kind: str, name: str) -> str | None:
+    """«Guardar como» de Windows: el usuario elige carpeta y nombre; se recuerda la última carpeta."""
+    ext = ".png" if kind == "thumb" else ".mp4"
+    base = safe_name(name) + (" - miniatura" if kind == "thumb" else "")
+    initial = CONFIG.get("save_folder") or str(VIDEOS)
+    if not Path(initial).is_dir():
+        initial = str(Path.home() / "Videos") if (Path.home() / "Videos").is_dir() else str(Path.home())
+    if not IS_WINDOWS:  # pruebas
+        folder = os.environ.get("ECPLAYBOOK_SAVE_DIR")
+        chosen = str(Path(folder) / (base + ext)) if folder else None
+    else:
+        q = chr(39)
+        script = (
+            "Add-Type -AssemblyName System.Windows.Forms;"
+            "$owner = New-Object System.Windows.Forms.Form -Property @{TopMost=$true; ShowInTaskbar=$false; Opacity=0; StartPosition='CenterScreen'}; $owner.Show(); $owner.Activate();"
+            "$d = New-Object System.Windows.Forms.SaveFileDialog;"
+            f"$d.Title = '{'Guardar la miniatura' if kind == 'thumb' else 'Guardar el video para YouTube'}';"
+            f"$d.Filter = '{'Imagen PNG|*.png' if kind == 'thumb' else 'Video MP4|*.mp4'}';"
+            f"$d.DefaultExt = '{ext[1:]}'; $d.AddExtension = $true; $d.OverwritePrompt = $true;"
+            f"$d.FileName = '{base.replace(q, q * 2)}{ext}';"
+            f"$d.InitialDirectory = '{initial.replace(q, q * 2)}';"
+            "if ($d.ShowDialog($owner) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.FileName }"
+        )
+        with PICK_LOCK:
+            result = run(["powershell", "-NoProfile", "-STA", "-Command", script], 600)
+        chosen = result.stdout.strip().splitlines()[-1].strip() if result.stdout.strip() else None
+    if not chosen:
+        return None
+    target = Path(chosen)
+    if target.suffix.lower() != ext:
+        target = target.with_name(target.name + ext)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG["save_folder"] = str(target.parent)
+    save_config()
+    key = uuid.uuid4().hex[:16]
+    SAVE_TARGETS[key] = target
+    return key
 
 
 def open_in_explorer(path: Path, select: bool = False) -> None:
@@ -936,15 +987,12 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     if not body.startswith(b"\x89PNG"):
                         raise ValueError("La imagen llegó mal.")
-                    VIDEOS.mkdir(parents=True, exist_ok=True)
-                    base = safe_name(query.get("name", ["Jugada"])[0]) + " - miniatura"
-                    out = VIDEOS / f"{base}.png"
-                    k = 2
-                    while out.exists():
-                        out = VIDEOS / f"{base} ({k}).png"
-                        k += 1
+                    out = SAVE_TARGETS.pop(query.get("save", [""])[0], None)
+                    if not out:
+                        raise ValueError("Elige primero dónde guardar la miniatura.")
                     out.write_bytes(body)
-                    self.send_json({"ok": True, "file": str(out), "name": out.name})
+                    SAVED_FILES.add(str(out.resolve()))
+                    self.send_json({"ok": True, "file": str(out), "name": out.name, "folder": str(out.parent)})
             except (ValueError, RuntimeError, OSError) as exc:
                 self.send_json({"ok": False, "error": str(exc)}, 400)
             return
@@ -981,11 +1029,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "items": out})
         elif path == "/api/import":  # volver a preparar un video de un proyecto (copia compatible)
             self.send_json({"ok": True, **import_video(Path(str(data.get("path") or "")))})
+        elif path == "/api/pick-save":
+            kind = "thumb" if data.get("kind") == "thumb" else "video"
+            self.send_json({"ok": True, "save": pick_save(kind, str(data.get("name") or "Jugada"))})
         elif path == "/api/export/begin":
             project = data.get("project") or {}
             project_dir(str(project.get("id") or ""))
             fps = 60.0 if float(data.get("fps") or 30) >= 59 else 30.0
-            exp = Export(project, fps)
+            target = SAVE_TARGETS.pop(str(data.get("save") or ""), None)
+            exp = Export(project, fps, target)
             EXPORTS[exp.job["id"]] = exp
             self.send_json({"ok": True, "id": exp.job["id"]})
         elif path == "/api/export/end":
@@ -1009,7 +1061,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True})
         elif path == "/api/reveal":
             target = Path(str(data.get("path") or ""))
-            if target.is_file() and VIDEOS.resolve() in target.resolve().parents:
+            if target.is_file() and (str(target.resolve()) in SAVED_FILES or VIDEOS.resolve() in target.resolve().parents):
                 open_in_explorer(target, select=True)
             else:
                 VIDEOS.mkdir(parents=True, exist_ok=True)

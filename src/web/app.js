@@ -862,7 +862,7 @@ function renderSounds(box) {
 function renderHelp(box) {
   box.innerHTML = `<div class="card"><h3>⌨ Atajos</h3><p><b>Espacio</b> reproducir / pausa · <b>← →</b> un cuadro · <b>Shift + ← →</b> 1 segundo<br><b>Ctrl+Z / Ctrl+Y</b> deshacer / rehacer · <b>Supr</b> borra lo elegido<br>Letras de herramientas: ${Object.values(PB.TOOLS).map(t => `<b>${t.key}</b> ${esc(t.name.split(' (')[0])}`).join(' · ')}<br><b>Shift</b> al dibujar: líneas rectas a 15° y figuras parejas.</p></div>
     <div class="card"><h3>🔴 En vivo</h3><p>Corre el video y explica como en la transmisión: <b>Espacio</b> congela / sigue, <b>S</b> cámara lenta, <b>←</b> regresa 5 s, <b>D</b> pizarra, <b>Supr</b> limpia, <b>Esc</b> termina. Las letras de las herramientas siguen funcionando. Tu voz se graba con el micrófono. Al terminar, todo queda en la línea de tiempo para que lo corrijas.</p></div>
-    <div class="card"><h3>⬆ YouTube</h3><p>Exporta MP4 1080p (H.264 + AAC, como lo recomienda YouTube). Queda en <b>${esc(INFO.videos || '')}</b>. La 🖼 miniatura sale en 1280×720.</p></div>`;
+    <div class="card"><h3>⬆ YouTube</h3><p>Exporta MP4 1080p (H.264 + AAC, como lo recomienda YouTube). Al exportar eliges dónde guardarlo (la próxima vez abre en la última carpeta que usaste). La 🖼 miniatura sale en 1280×720.</p></div>`;
 }
 
 // ---------- 🔴 modo en vivo (telestrador) ----------
@@ -1051,6 +1051,11 @@ async function exportVideo() {
   if (!P || !P.seq.length || exporting) return;
   if (P.seq.some(s => s.missing)) { say('Hay videos que ya no están en su carpeta: búscalos (📂) o quítalos antes de exportar.', true, 7000); return; }
   pause(); dirty = true; await save();
+  say('💾 Elige dónde guardar el video…', false, 60000);
+  let pick;
+  try { pick = await api('/api/pick-save', {kind: 'video', name: P.name}); } catch (e) { say(e.message, true); return; }
+  say('');
+  if (!pick.save) return;  // canceló «Guardar como»
   const fps = P.fps || 30, tot = total(), N = Math.ceil(tot * fps);
   const back = $('#expBack'); back.hidden = false; $('#expTitle').textContent = '⬆ Exportando para YouTube…'; $('#expBar').style.width = '0%';
   $('#expActs').innerHTML = '<button type="button" class="secondary" id="expCancel">Cancelar</button>';
@@ -1058,7 +1063,7 @@ async function exportVideo() {
   $('#expCancel').onclick = () => { job.cancel = true; if (job.id) api('/api/export/cancel', {id: job.id}).catch(() => {}); };
   const close = () => { back.hidden = true; exporting = null; };
   try {
-    job.id = (await api('/api/export/begin', {project: P, fps})).id;
+    job.id = (await api('/api/export/begin', {project: P, fps, save: pick.save})).id;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d'), marks = marksAbs(), frames = [];
     let prev = null;
@@ -1089,7 +1094,7 @@ async function exportVideo() {
       if (j.status === 'error') throw new Error(j.error);
       if (j.status === 'done') {
         $('#expTitle').textContent = '✅ Listo para YouTube';
-        $('#expMsg').innerHTML = `<b>${esc(j.name)}</b><br>MP4 1080p · H.264 + AAC · ${fps} cuadros/s. Súbelo tal cual a YouTube.`;
+        $('#expMsg').innerHTML = `<b>${esc(j.name)}</b><br>en ${esc(j.folder || '')}<br>MP4 1080p · H.264 + AAC · ${fps} cuadros/s. Súbelo tal cual a YouTube.`;
         $('#expBar').style.width = '100%';
         $('#expActs').innerHTML = '<button type="button" class="secondary" id="expClose">Cerrar</button><button type="button" id="expShow">📂 Mostrar en la carpeta</button>';
         $('#expClose').onclick = close;
@@ -1110,14 +1115,19 @@ $('#bExport').addEventListener('click', exportVideo);
 $('#bThumb').addEventListener('click', async () => {
   if (!P || !P.seq.length) return;
   pause();
+  say('💾 Elige dónde guardar la miniatura…', false, 60000);
+  let pick;
+  try { pick = await api('/api/pick-save', {kind: 'thumb', name: P.name}); } catch (e) { say(e.message, true); return; }
+  say('');
+  if (!pick.save) return;
   const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 720;
   const ctx = cv.getContext('2d'); ctx.scale(1280 / W, 720 / H);
   const info = segAt(T); drawBase(ctx, info, videoFor(info.seg));
   PB.drawAll(ctx, marksAbs(), T, {layout: layoutOf(info.seg)});
   try {
     const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-    const d = await upload('/api/thumb?name=' + encodeURIComponent(P.name), 'thumb', blob);
-    say(`🖼 Miniatura guardada: ${d.name}`, false, 6000);
+    const d = await upload('/api/thumb?save=' + encodeURIComponent(pick.save), 'thumb', blob);
+    say(`🖼 Miniatura guardada: ${d.name} (en ${d.folder})`, false, 7000);
   } catch (e) { say(e.message, true); }
 });
 
@@ -1131,7 +1141,7 @@ async function renderHome() {
   $('#plist').innerHTML = list.length ? list.map(p => `<div class="pcard"><b>${esc(p.name)}</b><small>${new Date(p.updated * 1000).toLocaleString('es-MX', {dateStyle: 'medium', timeStyle: 'short'})} · ${fmt(p.duration, 0)} · ${p.clips} tramo(s) · ${p.marks} dibujo(s)</small>
     <div class="row"><button type="button" data-open="${p.id}">Abrir</button><button type="button" class="secondary" data-del="${p.id}" title="Borrar proyecto">🗑</button></div></div>`).join('')
     : '<div class="empty">Todavía no tienes jugadas. Escribe un nombre arriba y crea la primera.</div>';
-  $('#homeInfo').textContent = INFO.projects ? `Tus proyectos se guardan en ${INFO.projects} y los videos exportados en ${INFO.videos}.` : '';
+  $('#homeInfo').textContent = INFO.projects ? `Tus proyectos se guardan en ${INFO.projects}. Los videos y miniaturas los guardas donde tú elijas.` : '';
 }
 $('#plist').addEventListener('click', async e => {
   const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
