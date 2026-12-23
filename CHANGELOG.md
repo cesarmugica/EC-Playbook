@@ -1,0 +1,13 @@
+# Historial de versiones
+
+## 1.0.0 — Primera versión
+- **Dibuja sobre el video** para explicar la jugada: lápiz, flecha, ruta curva, motion punteado, bloqueo (⊥), línea, círculo, cuadro, triángulo, X, O, jugador con número, 🔦 reflector (oscurece todo menos al jugador), zona pintada, texto, y las líneas de golpeo (azul) y de primera y diez (amarilla). Colores, grosor, punteada y relleno. Cada trazo se va dibujando solo (o aparece de golpe o suave) y desaparece cuando tú digas.
+- **📍 Seguir al jugador:** pones puntos de seguimiento y el círculo, el reflector o la flecha se mueven con él.
+- **Línea de tiempo:** agrega varios videos (tu intro, las jugadas y tu outro), recorta, ✂ divide, ❄ congela el cuadro para explicar, 🐢 cámara lenta o ⏩ rápido, 🔍 acercar, y ajusta el volumen del video. Los dibujos, la voz y los sonidos se mueven con su tramo.
+- **🏈 Pizarra (pantalla dividida):** con su interruptor la prendes solo donde quieras (por ejemplo en un congelado). De un lado queda el video y del otro el campo visto desde arriba, con yardas, hash marks, la línea de golpeo y la de primera y diez. La puedes acercar y mover a cualquier yarda. Hay cinco acomodos: video a un lado o al otro, arriba o abajo, o solo la pizarra.
+- **📋 65 formaciones listas:** I, Pro Set, Singleback, Shotgun, Pistol, Wildcat, Wing-T, Goal Line, 4-3, 3-4, Nickel, Dime, 46, coberturas (Cover 0, 1, 2, 3, 4, 6, Tampa 2) y equipos especiales. Caen en la pizarra, las mueves (toda la formación o jugador por jugador) y las guardas en **⭐ Mis formaciones**.
+- **🎙 Narrar** con tu micrófono mientras corre la jugada, y **🔊 sonidos** libres de uso (silbato, ovación, platillo…).
+- **🔴 En vivo:** el video corre y explicas como en la transmisión. Espacio congela y sigue, S pone cámara lenta, ← regresa 5 s, D prende la pizarra, Supr limpia y Esc termina. Dibujas y hablas al mismo tiempo. Al terminar, todo queda en la línea de tiempo para que lo corrijas.
+- **⬆ Exportar para YouTube:** MP4 1080p H.264 + AAC 48 kHz a 30 o 60 cuadros/s, listo para subir. **🖼 Miniatura** de 1280×720 con tus dibujos.
+- Si un video viene en un formato que la ventana no puede reproducir (AVI, MKV, HEVC…), EC-Playbook hace una copia compatible la primera vez; al exportar usa el original.
+- Se guarda solo mientras trabajas, con ↶ Deshacer / ↷ Rehacer. Tus proyectos quedan en «EC-Playbook\Proyectos» y los videos en «EC-Playbook\Videos». Borrar un proyecto nunca borra tus videos.

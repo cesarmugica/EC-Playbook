@@ -1,0 +1,92 @@
+[
+ {
+  "file": "silbato.mp3",
+  "name": "Silbato de árbitro",
+  "seconds": 0.42,
+  "credit": "OpenGameArt (CC0)"
+ },
+ {
+  "file": "ovacion.mp3",
+  "name": "Ovación",
+  "seconds": 5.04,
+  "credit": "EC-Tok (sintetizado, CC0)"
+ },
+ {
+  "file": "aplausos.mp3",
+  "name": "Aplausos",
+  "seconds": 4.7,
+  "credit": "EC-Tok (sintetizado, CC0)"
+ },
+ {
+  "file": "corneta.mp3",
+  "name": "Corneta (air horn)",
+  "seconds": 2.25,
+  "credit": "EC-Tok (sintetizado, CC0)"
+ },
+ {
+  "file": "swoosh.mp3",
+  "name": "Swoosh",
+  "seconds": 0.63,
+  "credit": "Meta Open Sound — Oculus Audio Pack (CC0)"
+ },
+ {
+  "file": "platillo.mp3",
+  "name": "Golpe y platillo",
+  "seconds": 2.04,
+  "credit": "Meta Open Sound — Oculus Audio Pack (CC0)"
+ },
+ {
+  "file": "redoble-platillo.mp3",
+  "name": "Redoble y platillo",
+  "seconds": 4.05,
+  "credit": "EC-Tok (sintetizado, CC0)"
+ },
+ {
+  "file": "tambor-militar.mp3",
+  "name": "Tambor (marcha)",
+  "seconds": 4.18,
+  "credit": "Meta Open Sound — Oculus Audio Pack (CC0)"
+ },
+ {
+  "file": "ding.mp3",
+  "name": "Ding",
+  "seconds": 1.65,
+  "credit": "EC-Tok (sintetizado, CC0)"
+ },
+ {
+  "file": "notificacion.mp3",
+  "name": "Notificación",
+  "seconds": 0.18,
+  "credit": "Meta Open Sound — Oculus Audio Pack (CC0)"
+ },
+ {
+  "file": "subida.mp3",
+  "name": "Subida (riser)",
+  "seconds": 1.8,
+  "credit": "OpenGameArt (CC0)"
+ },
+ {
+  "file": "ta-da.mp3",
+  "name": "¡Ta-dá!",
+  "seconds": 2.25,
+  "credit": "EC-Tok (sintetizado, CC0)"
+ },
+ {
+  "file": "triste-trombon.mp3",
+  "name": "Perdiste (triste)",
+  "seconds": 3.0,
+  "credit": "Meta Open Sound — Oculus Audio Pack (CC0)"
+ },
+ {
+  "file": "power-up.mp3",
+  "name": "Power-up",
+  "seconds": 1.75,
+  "credit": "Meta Open Sound — Oculus Audio Pack (CC0)"
+ },
+ {
+  "file": "fanfarria-orquesta.mp3",
+  "name": "Fanfarria orquesta",
+  "seconds": 2.93,
+  "credit": "Meta Open Sound — Oculus Audio Pack (CC0)"
+ }
+]

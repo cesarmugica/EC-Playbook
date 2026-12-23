@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EC-Playbook</title>
+  <link rel="icon" href="/img/ecplaybook.png?v=1.0.0">
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
+      --bg: #121416; --surface: #1b1e21; --surface-2: #252a2e; --surface-3: #30363b;
+      --border: #2e3439; --muted: #9aa3aa; --text: #f2f4f5;
+      --accent: #6c4ce6; --accent-strong: #8569ff; --ok: #6fcf97; --warn: #f2c94c; --danger: #ff7a70; --rec: #ff4d4d;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+    button, select, input, textarea { font: inherit; }
+    button { border: 0; border-radius: 10px; padding: 8px 12px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; transition: background .15s, opacity .15s; white-space: nowrap; }
+    button:hover:not(:disabled) { background: var(--accent-strong); }
+    button:disabled { opacity: .45; cursor: default; }
+    button.secondary { background: var(--surface-2); color: var(--text); }
+    button.secondary:hover:not(:disabled) { background: var(--surface-3); }
+    button.danger { background: #5a2626; color: #ffd7d3; }
+    button.danger:hover:not(:disabled) { background: #7a2f2f; }
+    button.on { background: var(--accent); color: #fff; }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    select, input[type=text], input[type=number], input[type=search] { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; min-width: 0; }
+    input[type=range] { accent-color: var(--accent); width: 100%; }
+    label { color: var(--muted); font-size: .82rem; font-weight: 600; }
+
+    /* --- encabezado --- */
+    header { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 14px; border-bottom: 1px solid var(--border); background: var(--surface); }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; font-weight: 800; letter-spacing: .2px; }
+    .brand img { width: 32px; height: 32px; }
+    .brand b { color: var(--accent-strong); }
+    #pName { width: 300px; font-weight: 700; }
+    header .grow { flex: 1; }
+    #saved { color: var(--muted); font-size: .82rem; width: 110px; }
+    .update { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 10px; background: #2a2340; font-size: .85rem; }
+
+    /* --- inicio (proyectos) --- */
+    #home { height: calc(100% - 56px); overflow: auto; padding: 28px clamp(16px, 5vw, 60px); }
+    #home h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    #home .lead { color: var(--muted); margin: 0 0 20px; max-width: 70ch; }
+    .newrow { display: flex; gap: 10px; margin-bottom: 22px; max-width: 640px; }
+    .newrow input { flex: 1; }
+    .plist { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+    .pcard { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+    .pcard b { font-size: 1.05rem; }
+    .pcard small { color: var(--muted); }
+    .pcard .row { display: flex; gap: 8px; margin-top: 6px; }
+    .pcard .row button:first-child { flex: 1; }
+    .empty { color: var(--muted); padding: 20px; border: 1px dashed var(--border); border-radius: 14px; }
+
+    /* --- editor --- */
+    #editor { display: grid; grid-template-columns: 140px minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr) auto; height: calc(100% - 56px); }
+    #tools { grid-row: 1 / span 2; border-right: 1px solid var(--border); background: var(--surface); padding: 8px; overflow-y: auto; display: grid; align-content: start; gap: 8px; }
+    .tgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .tgrid button { height: 44px; padding: 0; font-size: 1.25rem; background: var(--surface-2); color: var(--text); position: relative; }
+    .tgrid button.on { background: var(--accent); color: #fff; }
+    .tgrid button small { position: absolute; right: 3px; bottom: 1px; font-size: .58rem; color: var(--muted); font-weight: 700; }
+    .tgrid button.on small { color: #e6e0ff; }
+    .colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .colors button { height: 22px; padding: 0; border-radius: 6px; border: 2px solid transparent; }
+    .colors button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+    .colors input[type=color] { width: 100%; height: 22px; padding: 0; border: 0; background: none; grid-column: span 4; }
+    .sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .sizes button { padding: 6px 0; font-size: .72rem; background: var(--surface-2); color: var(--text); }
+    .sizes button.on { background: var(--accent); color: #fff; }
+    .tsep { height: 1px; background: var(--border); margin: 2px 0; }
+    .tcap { font-size: .7rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+    .opts { display: grid; gap: 4px; }
+    .opts button { padding: 6px 4px; font-size: .78rem; background: var(--surface-2); color: var(--text); }
+    .opts button.on { background: var(--accent); color: #fff; }
+
+    #center { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; background: #0b0c0d; }
+    #stageWrap { position: relative; display: grid; place-items: center; min-height: 0; padding: 10px; }
+    #stageWrap { overflow: hidden; }
+    #stage { width: auto; height: auto; max-width: 100%; max-height: 100%; background: #000; border-radius: 6px; touch-action: none; display: block; }
+    #stage.drawing { cursor: crosshair; }
+    #stage.moving { cursor: move; }
+    .stage-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; color: var(--muted); pointer-events: none; }
+    .stage-hint b { display: block; color: var(--text); font-size: 1.2rem; margin-bottom: 6px; }
+    #textInput { position: absolute; z-index: 5; min-width: 180px; font-weight: 800; background: rgba(0,0,0,.8); color: #fff; border: 2px solid var(--accent); border-radius: 8px; padding: 6px 8px; resize: none; }
+    #transport { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); background: var(--surface); flex-wrap: wrap; }
+    #transport .time { font-variant-numeric: tabular-nums; width: 118px; font-size: .9rem; text-align: center; font-weight: 700; }
+    #transport .grow { flex: 1; }
+    #bPlay { width: 46px; font-size: 1.1rem; }
+    .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); font-size: .9rem; font-weight: 600; user-select: none; }
+    .switch input { display: none; }
+    .switch i { width: 42px; height: 24px; border-radius: 12px; background: var(--surface-3); position: relative; transition: background .15s; flex: none; }
+    .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+    .switch input:checked + i { background: var(--ok); }
+    .switch input:checked + i::after { transform: translateX(18px); }
+    #layoutSel { width: 170px; }
+    #bLive { background: #6b1f1f; }
+    #bLive:hover:not(:disabled) { background: #8a2727; }
+    #bVoice.rec { background: var(--rec); animation: pulse 1s infinite; }
+    @keyframes pulse { 50% { opacity: .65; } }
+
+    /* --- línea de tiempo --- */
+    #timeline { grid-column: 2 / span 2; border-top: 1px solid var(--border); background: var(--surface); height: 230px; display: grid; grid-template-columns: 96px minmax(0, 1fr); }
+    .tl-names { display: grid; grid-template-rows: 26px 54px 1fr 40px; border-right: 1px solid var(--border); font-size: .78rem; color: var(--muted); font-weight: 700; }
+    .tl-names div { display: flex; align-items: center; padding: 0 10px; border-bottom: 1px solid var(--border); }
+    .tl-names .zoom { gap: 4px; padding: 0 6px; }
+    .tl-names .zoom button { padding: 2px 8px; font-size: .8rem; }
+    #tlScroll { overflow-x: auto; overflow-y: hidden; position: relative; }
+    #tlInner { position: relative; height: 100%; display: grid; grid-template-rows: 26px 54px 1fr 40px; min-width: 100%; }
+    #tlRuler { position: relative; border-bottom: 1px solid var(--border); cursor: ew-resize; background: var(--surface-2); }
+    #tlRuler span { position: absolute; top: 4px; font-size: .7rem; color: var(--muted); transform: translateX(3px); white-space: nowrap; }
+    #tlRuler i { position: absolute; bottom: 0; width: 1px; height: 7px; background: var(--muted); }
+    .track { position: relative; border-bottom: 1px solid var(--border); }
+    #tlMarks { overflow-y: auto; overflow-x: hidden; }
+    .blk { position: absolute; top: 5px; bottom: 5px; border-radius: 7px; padding: 4px 8px; font-size: .78rem; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; border: 2px solid transparent; background: #2f4f7a; color: #fff; user-select: none; }
+    .blk.hold { background: repeating-linear-gradient(45deg, #1f6b78, #1f6b78 8px, #237d8c 8px, #237d8c 16px); }
+    .blk.slow { background: #6b5a1f; }
+    .blk.miss { background: #5a2626; }
+    .blk.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+    .blk .grip { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
+    .blk .grip.l { left: 0; } .blk .grip.r { right: 0; }
+    .mbar { position: absolute; height: 20px; border-radius: 5px; font-size: .7rem; font-weight: 700; padding: 2px 6px; overflow: hidden; white-space: nowrap; cursor: grab; color: #111; border: 2px solid transparent; user-select: none; }
+    .mbar.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+    .mbar .grip { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
+    .abar { position: absolute; top: 6px; bottom: 6px; border-radius: 6px; font-size: .72rem; font-weight: 700; padding: 3px 7px; overflow: hidden; white-space: nowrap; cursor: grab; background: #2f6b47; color: #fff; border: 2px solid transparent; user-select: none; }
+    .abar.sfx { background: #7a4a1f; }
+    .abar.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+    #tlHead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); pointer-events: none; z-index: 4; }
+    #tlHead::before { content: ""; position: absolute; top: 0; left: -6px; border: 7px solid transparent; border-top-color: var(--warn); }
+
+    /* --- panel derecho --- */
+    #side { border-left: 1px solid var(--border); background: var(--surface); overflow-y: auto; padding: 12px; display: grid; align-content: start; gap: 12px; }
+    .tabs2 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .tabs2 button { padding: 7px 0; font-size: .8rem; background: var(--surface-2); color: var(--text); }
+    .tabs2 button.on { background: var(--accent); color: #fff; }
+    .card { display: grid; gap: 9px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+    .card h3 { margin: 0; font-size: .95rem; }
+    .card p { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.35; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .field { display: grid; gap: 4px; }
+    .btnrow { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btnrow button { flex: 1; }
+    .flist { display: grid; gap: 4px; max-height: 330px; overflow-y: auto; }
+    .flist .fg { font-size: .72rem; color: var(--muted); font-weight: 800; text-transform: uppercase; margin: 8px 0 2px; letter-spacing: .04em; }
+    .flist button { text-align: left; background: var(--surface-2); color: var(--text); font-weight: 600; font-size: .84rem; display: flex; justify-content: space-between; gap: 6px; }
+    .flist button.mine { border-left: 3px solid var(--accent-strong); }
+    .flist button span { color: var(--muted); font-weight: 500; }
+    .snd { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px; font-size: .85rem; }
+    .snd button { padding: 5px 9px; }
+    .muted { color: var(--muted); font-size: .8rem; }
+    .warn { color: var(--warn); font-size: .82rem; }
+
+    /* --- en vivo --- */
+    #liveBar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: rgba(16,18,20,.92); border: 1px solid #5a2626; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+    #liveBar .rec { display: flex; align-items: center; gap: 6px; font-weight: 800; color: var(--rec); width: 96px; font-variant-numeric: tabular-nums; }
+    #liveBar .rec::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--rec); animation: pulse 1s infinite; }
+    #liveBar button { padding: 8px 10px; }
+    #liveCount { position: absolute; inset: 0; display: grid; place-items: center; font-size: 9rem; font-weight: 900; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.7); pointer-events: none; z-index: 7; }
+
+    /* --- diálogo y avisos --- */
+    #askBack { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 50; }
+    #askBox { width: min(520px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; display: grid; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+    #askBox h2 { margin: 0; font-size: 1.1rem; }
+    #askBox .body { color: var(--muted); white-space: pre-line; line-height: 1.45; }
+    #askBox .acts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    #askBox input { width: 100%; }
+    #toast { position: fixed; left: 50%; top: 66px; transform: translateX(-50%); background: #24282c; border: 1px solid var(--border); padding: 10px 16px; border-radius: 12px; z-index: 40; max-width: 70vw; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+    #toast.err { border-color: #7a2f2f; color: #ffd7d3; }
+    #expBack { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 45; }
+    #expBox { width: min(560px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 22px; display: grid; gap: 12px; }
+    #expBox h2 { margin: 0; }
+    .bar { height: 12px; border-radius: 6px; background: var(--surface-3); overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+    #videos { position: fixed; left: -9999px; top: 0; width: 2px; height: 2px; overflow: hidden; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/img/ecplaybook.png" alt=""><span>EC<b>-</b>Playbook</span></div>
+    <input type="text" id="pName" placeholder="Nombre de la jugada" hidden aria-label="Nombre del proyecto">
+    <span id="saved" aria-live="polite"></span>
+    <span class="grow"></span>
+    <div class="update" id="updateBox" hidden><span id="updateText"></span><button type="button" id="updateButton">⬆ Actualizar</button></div>
+    <button type="button" class="secondary" id="bHome" hidden>📁 Proyectos</button>
+    <button type="button" class="secondary" id="bThumb" hidden title="Guarda el cuadro actual (con tus dibujos) como miniatura de 1280×720">🖼 Miniatura</button>
+    <button type="button" id="bExport" hidden>⬆ Exportar para YouTube</button>
+  </header>
+
+  <main id="home">
+    <h1>Tus jugadas</h1>
+    <p class="lead">Carga el video del partido, dibuja encima (rutas, bloqueos, reflector, líneas del campo…), congela, pon cámara lenta, narra con tu voz o hazlo todo en vivo. Al final sale un MP4 listo para subir a YouTube.</p>
+    <div class="newrow"><input type="text" id="newName" placeholder="Nombre (ej. «Touchdown 4to cuarto vs Águilas»)"><button type="button" id="bNew">➕ Nuevo proyecto</button></div>
+    <div class="plist" id="plist"></div>
+    <p class="muted" id="homeInfo"></p>
+  </main>
+
+  <main id="editor" hidden>
+    <aside id="tools" aria-label="Herramientas">
+      <div class="tcap">Herramientas</div>
+      <div class="tgrid" id="tgrid"></div>
+      <div class="tsep"></div>
+      <div class="tcap">Color</div>
+      <div class="colors" id="colors"></div>
+      <div class="tcap">Grosor</div>
+      <div class="sizes" id="sizes"></div>
+      <div class="tcap">Estilo</div>
+      <div class="opts">
+        <button type="button" id="oDash" title="Línea punteada">┄ Punteada</button>
+        <button type="button" id="oFill" title="Relleno (figuras y fondo del texto)">◼ Relleno</button>
+        <button type="button" id="oAnim" title="Cómo aparece">✍ Se dibuja</button>
+      </div>
+      <div class="tsep"></div>
+      <button type="button" class="secondary" id="bUndo" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>
+      <button type="button" class="secondary" id="bRedo" title="Rehacer (Ctrl+Y)">↷ Rehacer</button>
+      <button type="button" class="secondary" id="bClearNow" title="Termina aquí todos los dibujos que se ven en este momento">🧹 Limpiar</button>
+    </aside>
+
+    <section id="center">
+      <div id="stageWrap">
+        <canvas id="stage" width="1920" height="1080"></canvas>
+        <div class="stage-hint" id="stageHint"><b>Agrega el video de la jugada</b>Botón «🎞 Agregar video» de abajo. Puedes poner también tu intro y tu outro.</div>
+        <textarea id="textInput" rows="1" hidden></textarea>
+        <div id="liveCount" hidden></div>
+        <div id="liveBar" hidden>
+          <span class="rec" id="liveTime">0:00</span>
+          <button type="button" id="lPause" title="Congelar / seguir (Espacio)">⏸ Congelar</button>
+          <button type="button" class="secondary" id="lSlow" title="Cámara lenta (S)">🐢 Lenta</button>
+          <button type="button" class="secondary" id="lBack" title="Regresar 5 s (←)">⏪ 5 s</button>
+          <button type="button" class="secondary" id="lBoard" title="Prender o apagar la pizarra (D)">🏈 Pizarra</button>
+          <button type="button" class="secondary" id="lClear" title="Borrar los dibujos de la pantalla (Supr)">🧹 Limpiar</button>
+          <button type="button" class="danger" id="lStop" title="Terminar (Esc)">⏹ Terminar</button>
+        </div>
+      </div>
+      <div id="transport">
+        <button type="button" id="bPlay" title="Reproducir / pausa (Espacio)">▶</button>
+        <button type="button" class="secondary" id="bStop" title="Al inicio">⏮</button>
+        <span class="time" id="tTime">0:00.0 / 0:00.0</span>
+        <button type="button" class="secondary" id="bAdd" title="Agregar uno o varios videos (jugada, intro, outro…)">🎞 Video</button>
+        <button type="button" class="secondary" id="bFreeze" title="Congela el cuadro aquí 3 segundos para explicar">❄ Congelar</button>
+        <button type="button" class="secondary" id="bSplit" title="Corta el tramo en dos en este punto">✂ Dividir</button>
+        <label class="switch" title="Pantalla dividida: el video de un lado y la pizarra (campo visto desde arriba) del otro"><input type="checkbox" id="boardOn"><i></i>🏈 Pizarra</label>
+        <select id="layoutSel" aria-label="Acomodo de la pantalla dividida"></select>
+        <span class="grow"></span>
+        <button type="button" class="secondary" id="bVoice" title="Graba tu voz mientras corre la jugada">🎙 Narrar</button>
+        <button type="button" id="bLive" title="Modo en vivo: corre el video, congela, dibuja y habla; todo queda grabado y luego lo puedes editar">🔴 En vivo</button>
+      </div>
+    </section>
+
+    <aside id="side">
+      <div class="tabs2" id="sideTabs">
+        <button type="button" data-t="sel" class="on">Elegido</button>
+        <button type="button" data-t="board">Pizarra</button>
+        <button type="button" data-t="snd">Sonidos</button>
+        <button type="button" data-t="help">Ayuda</button>
+      </div>
+      <div id="sideBody"></div>
+    </aside>
+
+    <section id="timeline">
+      <div class="tl-names">
+        <div class="zoom"><button type="button" class="secondary" id="zOut" title="Alejar">−</button><button type="button" class="secondary" id="zIn" title="Acercar">+</button></div>
+        <div>🎞 Video</div><div>✏️ Dibujos</div><div>🎙 Voz / 🔊</div>
+      </div>
+      <div id="tlScroll">
+        <div id="tlInner">
+          <div id="tlRuler"></div>
+          <div class="track" id="tlVideo"></div>
+          <div class="track" id="tlMarks"></div>
+          <div class="track" id="tlAudio"></div>
+          <div id="tlHead"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="videos" aria-hidden="true"></div>
+  <div id="askBack" hidden><div id="askBox" role="dialog" aria-modal="true"><h2 id="askTitle"></h2><div class="body" id="askBody"></div><input type="text" id="askInput" hidden><div class="acts" id="askActs"></div></div></div>
+  <div id="expBack" hidden><div id="expBox"><h2 id="expTitle">⬆ Exportando…</h2><div class="muted" id="expMsg"></div><div class="bar"><i id="expBar"></i></div><div class="btnrow" id="expActs"></div></div></div>
+  <div id="toast" hidden role="status"></div>
+  <script src="/board.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
