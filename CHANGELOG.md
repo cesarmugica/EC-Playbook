@@ -1,5 +1,8 @@
 # Historial de versiones
 
+## 1.0.1 — Todo centrado
+- La pantalla de inicio (tus jugadas) y los controles debajo del video ahora quedan al centro, en vez de cargados a la izquierda.
+
 ## 1.0.0 — Primera versión
 - **Dibuja sobre el video** para explicar la jugada: lápiz, flecha, ruta curva, motion punteado, bloqueo (⊥), línea, círculo, cuadro, triángulo, X, O, jugador con número, 🔦 reflector (oscurece todo menos al jugador), zona pintada, texto, y las líneas de golpeo (azul) y de primera y diez (amarilla). Colores, grosor, punteada y relleno. Cada trazo se va dibujando solo (o aparece de golpe o suave) y desaparece cuando tú digas.
 - **📍 Seguir al jugador:** pones puntos de seguimiento y el círculo, el reflector o la flecha se mueven con él.
