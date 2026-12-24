@@ -372,7 +372,7 @@
     const [rx, ry, rw, rh] = rect, zoom = clamp(b.zoom || 1, 0.5, 3), dir = b.flip ? -1 : 1;
     const los = clamp(b.los == null ? 35 : b.los, 0, 100);
     if (orient === 'v') {
-      const ppy = rw / 46 * zoom, cx = rx + rw / 2, cy = ry + rh * (b.flip ? 0.4 : 0.6);
+      const ppy = rw / 46 * zoom, cx = rx + rw / 2, cy = ry + rh * (b.losAt != null ? b.losAt : (b.flip ? 0.4 : 0.6));
       return {ppy, orient, rect, dir, los, whole: false, to: (along, across) => [cx + (across - 26.665) * ppy * dir, cy - (along - los) * ppy * dir]};
     }
     const ppy = Math.max(Math.min(rh / 60, rw / 128), rh / 40 * zoom), cy = ry + rh / 2;

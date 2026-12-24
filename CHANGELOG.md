@@ -1,5 +1,9 @@
 # Historial de versiones
 
+## 1.3.1 — Vista previa de las formaciones
+- En **🏈 Pizarra › 📋 Formaciones**, al pasar el mouse sobre una formación aparece al lado una tarjeta con la formación dibujada en el campo: cada jugador con su posición (QB, WR, CB, S…), con los colores de ofensiva y defensa de tu pizarra. Así ves si es la que buscas antes de ponerla. Funciona con las del banco y con ⭐ las tuyas.
+- La vista se acomoda a cada formación para que quepa completa, también las de equipos especiales (el pateador del despeje o los que regresan la patada).
+
 ## 1.3.0 — Editar por jugadas
 - **🏈 Jugadas:** cada video o fragmento que cortas es una jugada, con sus congelados, cámara lenta y divisiones. Arriba de la línea de tiempo hay una barra con todas (J1, J2, J3…, y tus 🎬 cortinillas).
 - **Trabaja en una sola jugada:** dale clic y la línea de tiempo muestra solo esa jugada, con **su propio tiempo desde 0:00** aunque en el video final esté en el minuto 12. **⏮** regresa al inicio de la jugada, **▶** se detiene al final de la jugada y **🔁 Repetir** la repite en bucle mientras explicas. **◀ ▶** o **RePág / AvPág** pasan a la jugada anterior o siguiente, y «Ver todo» regresa a la vista completa.

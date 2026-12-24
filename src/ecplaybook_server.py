@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 APP_NAME = "EC-Playbook"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 
 try:  # lo genera windows/build.ps1
     from ecplaybook_build import BUILD_DATE  # type: ignore[import-not-found]

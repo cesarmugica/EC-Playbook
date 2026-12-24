@@ -843,7 +843,7 @@ function transportUI() {
 
 // ---------- panel derecho ----------
 let sideTab = 'sel', formFilter = '', formSide = 'o';
-function setSideTab(t) { sideTab = t; $$('#sideTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); renderSide(); }
+function setSideTab(t) { if (typeof FPrev !== 'undefined') FPrev.hide(); sideTab = t; $$('#sideTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); renderSide(); }
 $('#sideTabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) setSideTab(b.dataset.t); });
 const num = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 function yardText(los) { los = Math.round(los); return los === 50 ? 'Medio campo (50)' : los < 50 ? `Tu yarda ${los}` : `Yarda ${100 - los} del rival`; }
@@ -1056,7 +1056,10 @@ function renderBoard(box) {
   $('#bOC').addEventListener('change', e => upd(() => { b.oColor = e.target.value; recolor(s, 'o', b.oColor); }));
   $('#bDC').addEventListener('change', e => upd(() => { b.dColor = e.target.value; recolor(s, 'd', b.dColor); }));
   $('#fSearch').addEventListener('input', e => { formFilter = e.target.value; const pos = e.target.selectionStart; renderBoard(box); const f = $('#fSearch'); f.focus(); f.setSelectionRange(pos, pos); });
-  $('#fList').addEventListener('click', e => { const bt = e.target.closest('[data-f]'); if (bt) placeFormation(all.find(f => f.id === bt.dataset.f)); });
+  $('#fList').addEventListener('click', e => { const bt = e.target.closest('[data-f]'); if (bt) { FPrev.hide(); placeFormation(all.find(f => f.id === bt.dataset.f)); } });
+  $('#fList').addEventListener('mousemove', e => { const bt = e.target.closest('[data-f]'); if (bt) FPrev.show(all.find(f => f.id === bt.dataset.f), bt, b); else FPrev.hide(); });
+  $('#fList').addEventListener('mouseleave', () => FPrev.hide());
+  $('#fList').addEventListener('scroll', () => FPrev.hide());
   $('#fSave').addEventListener('click', saveFormation);
   const mg = $('#fManage'); if (mg) mg.addEventListener('click', manageFormations);
 }
@@ -1078,6 +1081,47 @@ function remapBoard(s, oldB, newB, oldLay = layoutOf(s), newLay = layoutOf(s)) {
     if (m.width && !(PB.TOOLS[m.tool] || {}).dot) m.width = Math.max(2, Math.round(m.width * Math.sqrt(k)));
   }
 }
+// vista previa de una formación al pasar el mouse por el banco
+const FPrev = {
+  cur: null,
+  show(f, btn, b) {
+    if (!f) return;
+    const box = $('#fPreview'), cv = $('#fPrevCanvas'), ctx = cv.getContext('2d');
+    if (this.cur !== f.id) {
+      this.cur = f.id;
+      // que quepa toda la formación (el pateador del despeje va 14 yardas atrás, el que regresa, 40): se centra y, si no cabe, se aleja
+      const W0 = cv.width, H0 = cv.height, fb = {los: 50, togo: 10, zoom: 1.08, showLos: true};
+      let pts = PB.formationPoints(f, [0, 0, W0, H0], 'v', fb);
+      const span = () => { const ys = pts.map(q => q.y); return [Math.min(...ys), Math.max(...ys)]; };
+      let [y0, y1] = span(), room = H0 - 2 * PB.fieldMap([0, 0, W0, H0], 'v', fb).ppy * 1.3 - 12;
+      if (y1 - y0 > room) { fb.zoom = Math.max(0.35, fb.zoom * room / (y1 - y0)); pts = PB.formationPoints(f, [0, 0, W0, H0], 'v', fb); [y0, y1] = span(); }
+      fb.losAt = 0.6 + (H0 / 2 - (y0 + y1) / 2) / H0;  // la línea de golpeo se recorre para que la formación quede al centro
+      const rect = [0, 0, W0, H0];
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W0, H0);
+      const fm = PB.drawField(ctx, rect, 'v', fb);
+      const r = Math.max(7, fm.ppy * 1.15);
+      for (const pl of PB.formationPoints(f, rect, 'v', fb)) {
+        ctx.beginPath(); ctx.arc(pl.x, pl.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = pl.side === 'd' ? (b.dColor || '#e53935') : (b.oColor || '#2b7bff'); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+        if (pl.label) {
+          ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.font = `800 ${Math.round(r * (pl.label.length > 2 ? 0.75 : 0.95))}px "Segoe UI", Arial, sans-serif`;
+          ctx.fillText(pl.label, pl.x, pl.y + 0.5);
+        }
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      $('#fPrevName').textContent = f.name;
+      const nO = f.players.filter(p => p[3] !== 'd').length, nD = f.players.length - nO;
+      $('#fPrevInfo').textContent = `${f.mine ? '⭐ Tuya' : f.group} · ${nO ? nO + ' ofensiva' : ''}${nO && nD ? ', ' : ''}${nD ? nD + ' defensa' : ''} · clic para ponerla`;
+    }
+    box.hidden = false;
+    const br = btn.getBoundingClientRect(), side = $('#side').getBoundingClientRect(), h = box.offsetHeight;
+    box.style.left = Math.max(8, side.left - box.offsetWidth - 10) + 'px';
+    box.style.top = clamp(br.top + br.height / 2 - h / 2, 8, window.innerHeight - h - 8) + 'px';
+  },
+  hide() { $('#fPreview').hidden = true; },
+};
 function recolor(s, side, color) { for (const m of P.marks) if (m.tool === 'player' && m.side === side && m.pane === 'board') m.color = color; }
 function placeFormation(f) {
   if (!f) return;

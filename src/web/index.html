@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EC-Playbook</title>
-  <link rel="icon" href="/img/ecplaybook.png?v=1.3.0">
+  <link rel="icon" href="/img/ecplaybook.png?v=1.3.1">
   <style>
     :root {
       color-scheme: dark;
@@ -230,6 +230,10 @@
     .chan small { display: block; color: var(--muted); }
     .chan .acts { grid-column: 1 / -1; display: flex; gap: 4px; flex-wrap: wrap; }
     .chan .acts button { padding: 5px 8px; font-size: .78rem; }
+    #fPreview { position: fixed; z-index: 30; width: 296px; padding: 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 12px 34px rgba(0,0,0,.55); display: grid; gap: 4px; pointer-events: none; }
+    #fPreview canvas { width: 280px; height: auto; border-radius: 8px; display: block; }
+    #fPreview b { font-size: .86rem; }
+    #fPreview small { color: var(--muted); font-size: .74rem; }
     #videos { position: fixed; left: -9999px; top: 0; width: 2px; height: 2px; overflow: hidden; }
   </style>
 </head>
@@ -374,6 +378,7 @@
       <button type="button" id="cutAdd" disabled title="Agregar el fragmento marcado a la lista (Enter)">➕ Agregar fragmento</button>
     </div>
   </div></div>
+  <div id="fPreview" hidden aria-hidden="true"><canvas id="fPrevCanvas" width="400" height="280"></canvas><b id="fPrevName"></b><small id="fPrevInfo"></small></div>
   <div id="toast" hidden role="status"></div>
   <script src="/board.js"></script>
   <script src="/app.js"></script>
