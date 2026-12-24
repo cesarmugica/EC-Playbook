@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 1.2.2 — Tamaños a tu gusto y control cuadro por cuadro
+- **Jala los bordes:** el borde entre el video y el panel derecho cambia el ancho del panel, y el borde de arriba de la línea de tiempo cambia su alto. EC-Playbook recuerda cómo los dejaste; doble clic en un borde lo regresa al tamaño normal.
+- El panel derecho ya no se corta a la derecha (botones y casillas se acomodan al ancho).
+- **Controles junto al tiempo:** **−5s**, **◀| un cuadro atrás**, **|▶ un cuadro adelante** y **+5s**. Con el teclado: ← → un cuadro, Shift + ← → 5 segundos, Inicio y Fin.
+
 ## 1.2.1 — «Buscar actualización» ya no se queda pegado
 - Arreglado: si no se podía revisar si hay versión nueva (sin internet, o GitHub no contestaba), «🔄 Buscar actualización» se quedaba en «⏳ Buscando…» para siempre, volviendo a preguntar cada segundo. Ahora te dice qué pasó y vuelve a intentar sola en 10 minutos (o cuando le des al botón).
 

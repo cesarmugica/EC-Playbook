@@ -702,6 +702,33 @@ $('#bAdd').addEventListener('click', addVideos);
 $('#bFreeze').addEventListener('click', () => { pause(); freezeAt(T); });
 $('#bSplit').addEventListener('click', () => { pause(); let ok = false; edit(() => { ok = !!splitAt(T); }); if (!ok) { undoStack.pop(); say('Pon la aguja dentro de un tramo (no en su orilla).'); } });
 $('#bPlay').addEventListener('click', () => (playing ? pause() : play()));
+const stepBy = dt => { if (!P || !P.seq.length) return; pause(); setT(T + dt); };
+$('#bFrameB').addEventListener('click', () => stepBy(-1 / (P.fps || 30)));
+$('#bFrameF').addEventListener('click', () => stepBy(1 / (P.fps || 30)));
+$('#bBack5').addEventListener('click', () => stepBy(-5));
+$('#bFwd5').addEventListener('click', () => stepBy(5));
+
+// bordes que se jalan: ancho del panel derecho y alto de la línea de tiempo (se recuerdan)
+const Layout = {
+  load() { let v = {}; try { v = JSON.parse(localStorage.getItem('ecpb.layout') || '{}') || {}; } catch (_) {} this.apply(v.side, v.tl); },
+  apply(side, tl) {
+    const ed = $('#editor'), maxSide = Math.max(260, Math.min(760, window.innerWidth * 0.55)), maxTl = Math.max(140, window.innerHeight * 0.6);
+    if (side) ed.style.setProperty('--side', clamp(side, 240, maxSide) + 'px');
+    if (tl) ed.style.setProperty('--tl', clamp(tl, 120, maxTl) + 'px');
+  },
+  save() { try { const ed = getComputedStyle($('#editor')); localStorage.setItem('ecpb.layout', JSON.stringify({side: parseFloat(ed.getPropertyValue('--side')), tl: parseFloat(ed.getPropertyValue('--tl'))})); } catch (_) {} },
+  grip(el, axis) {
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('on');
+      const r = $('#editor').getBoundingClientRect();
+      const move = ev => { if (axis === 'x') this.apply(r.right - ev.clientX - 3); else this.apply(null, r.bottom - ev.clientY - 3); renderTimeline(); };
+      const up = () => { el.classList.remove('on'); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); this.save(); renderTimeline(); };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+    });
+    el.addEventListener('dblclick', () => { $('#editor').style.removeProperty(axis === 'x' ? '--side' : '--tl'); this.save(); renderTimeline(); });
+  },
+};
+Layout.grip($('#vGrip'), 'x'); Layout.grip($('#hGrip'), 'y'); Layout.load();
 $('#bStop').addEventListener('click', () => { pause(); setT(0); });
 
 // 🏈 pizarra: interruptor + acomodo (por tramo)
@@ -725,7 +752,7 @@ function transportUI() {
   $('#boardOn').checked = lay !== 'video';
   if (lay !== 'video') $('#layoutSel').value = lay;
   $('#layoutSel').disabled = lay === 'video';
-  ['#bFreeze', '#bSplit', '#bVoice', '#bLive', '#boardOn', '#bPlay', '#bStop'].forEach(q => { $(q).disabled = !P || !P.seq.length; });
+  ['#bFreeze', '#bSplit', '#bVoice', '#bLive', '#boardOn', '#bPlay', '#bStop', '#bFrameB', '#bFrameF', '#bBack5', '#bFwd5'].forEach(q => { $(q).disabled = !P || !P.seq.length; });
   $('#bExport').disabled = $('#bThumb').disabled = !P || !P.seq.length;
 }
 
@@ -1208,7 +1235,7 @@ function renderSounds(box) {
   }));
 }
 function renderHelp(box) {
-  box.innerHTML = `<div class="card"><h3>⌨ Atajos</h3><p><b>Espacio</b> reproducir / pausa · <b>← →</b> un cuadro · <b>Shift + ← →</b> 1 segundo<br><b>Ctrl+Z / Ctrl+Y</b> deshacer / rehacer · <b>Supr</b> borra lo elegido<br>Letras de herramientas: ${Object.values(PB.TOOLS).map(t => `<b>${t.key}</b> ${esc(t.name.split(' (')[0])}`).join(' · ')}<br><b>Shift</b> al dibujar: líneas rectas a 15° y figuras parejas.</p></div>
+  box.innerHTML = `<div class="card"><h3>⌨ Atajos</h3><p><b>Espacio</b> reproducir / pausa · <b>← →</b> un cuadro · <b>Shift + ← →</b> 5 segundos · <b>Inicio / Fin</b><br>Los bordes entre el video, el panel y la línea de tiempo se jalan para cambiar su tamaño (doble clic: tamaño normal)<br><b>Ctrl+Z / Ctrl+Y</b> deshacer / rehacer · <b>Supr</b> borra lo elegido<br>Letras de herramientas: ${Object.values(PB.TOOLS).map(t => `<b>${t.key}</b> ${esc(t.name.split(' (')[0])}`).join(' · ')}<br><b>Shift</b> al dibujar: líneas rectas a 15° y figuras parejas.</p></div>
     <div class="card"><h3>✂ Cortar y armar</h3><p><b>✂ Cortar video</b>: abre un video largo, marca <b>I</b> (inicio) y <b>O</b> (fin), <b>Enter</b> agrega el fragmento; saca los que quieras y «Poner los fragmentos» los une en la línea de tiempo.<br><b>Quitar un pedazo</b>: <b>Shift + arrastrar</b> en la regla de tiempo y <b>Supr</b> (o «🗑 Quitar este pedazo»).<br><b>🎬 Canal</b>: guarda tu intro, outro y cortinillas y ponlas donde está la aguja o <b>entre cada jugada</b>.<br><b>Transición</b>: elige un tramo y en «Transición al entrar» pon fundido a negro o destello blanco (o en todos los cambios de jugada).</p></div>
     <div class="card"><h3>🔴 En vivo</h3><p>Corre el video y explica como en la transmisión: <b>Espacio</b> congela / sigue, <b>S</b> cámara lenta, <b>←</b> regresa 5 s, <b>D</b> pizarra, <b>Supr</b> limpia, <b>Esc</b> termina. Las letras de las herramientas siguen funcionando. Tu voz se graba con el micrófono. Al terminar, todo queda en la línea de tiempo para que lo corrijas.</p></div>
     <div class="card"><h3>⬆ YouTube</h3><p>Exporta MP4 1080p (H.264 + AAC, como lo recomienda YouTube). Al exportar eliges dónde guardarlo (la próxima vez abre en la última carpeta que usaste). La 🖼 miniatura sale en 1280×720.</p></div>`;
@@ -1549,7 +1576,9 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) { e.preventDefault(); redo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === ' ') { e.preventDefault(); playing ? pause() : play(); return; }
-  if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); pause(); setT(T + (k === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 1 / (P.fps || 30))); return; }
+  if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); pause(); setT(T + (k === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 5 : 1 / (P.fps || 30))); return; }
+  if (k === 'Home') { e.preventDefault(); pause(); setT(0); return; }
+  if (k === 'End') { e.preventDefault(); pause(); setT(total()); return; }
   if ((k === 'Delete' || k === 'Backspace') && Range.on()) { e.preventDefault(); Range.remove(); return; }
   if ((k === 'Delete' || k === 'Backspace') && sel) {
     e.preventDefault();
