@@ -143,6 +143,7 @@ function setT(t, seek = true) { T = clamp(t, 0, total()); if (seek) syncMedia(fa
 function play() {
   if (!P || !P.seq.length) return;
   if (T >= total() - 0.02) T = 0;
+  if (Focus) { const [fa, fb] = view(); if (T < fa || T >= fb - 0.02) T = fa + 0.001; }
   playing = true; lastNow = performance.now(); $('#bPlay').textContent = '⏸';
 }
 function pause() {
@@ -191,6 +192,7 @@ function tick(now) {
     } else if (s && s.type === 'hold') T += dt;
     else if (!v) T += dt;
     if (T >= total()) { T = total(); pause(); }
+    if (Focus) { const [fa, fb] = view(); if (T >= fb - 0.005) { if (loopPlay) { T = fa + 0.001; syncMedia(false); } else { T = fb - 0.001; pause(); } } }
     syncMedia(playing);
   }
   draw();
@@ -486,28 +488,96 @@ $('#oHead').addEventListener('click', () => {
 $('#oAnim').addEventListener('click', () => { style.anim = style.anim === 'draw' ? 'pop' : 'draw'; renderTools(); });
 $('#bUndo').addEventListener('click', undo);
 $('#bRedo').addEventListener('click', redo);
-$('#bClearNow').addEventListener('click', () => {
+$('#bClearNow').addEventListener('click', async () => {
   if (Live.on) { Live.clear(); return; }
   const vis = marksAbs().filter(m => T >= m.T0 && T < m.T0 + m.dur);
   if (!vis.length) { say('No hay dibujos en pantalla en este momento.'); return; }
+  const how = await dialog({title: `🧹 ${vis.length} dibujo(s) en pantalla`, body: '«Terminarlos aquí»: siguen saliendo antes de este momento y desaparecen aquí.\n«Borrarlos»: se quitan por completo (también de antes).', buttons: [{label: 'Cancelar', cls: 'secondary', value: null}, {label: '🗑 Borrarlos', cls: 'danger', value: 'del'}, {label: '⏹ Terminarlos aquí', value: 'end'}]});
+  if (!how) return;
+  const ids = new Set(vis.map(v => v.id));
+  if (how === 'del') { edit(() => { P.marks = P.marks.filter(m => !ids.has(m.id)); }); say(`🗑 ${vis.length} dibujo(s) borrados.`); return; }
   edit(() => { for (const v of vis) { const m = P.marks.find(x => x.id === v.id); m.dur = Math.max(0.2, T - v.T0); } });
-  say(`🧹 ${vis.length} dibujo(s) terminan aquí.`);
+  say(`🧹 ${vis.length} dibujo(s) terminan aquí (siguen antes de este momento).`);
 });
 
 // ---------- línea de tiempo ----------
 let pxs = 0, pxsAuto = true;
+// ---------- jugadas: cada video o fragmento que agregas es una jugada (con sus congelados, divisiones, etc.) ----------
+let Focus = null, loopPlay = false;   // Focus = la jugada que se está editando (su grp); null = ver todo
+function plays() {
+  const st = starts(), out = [];
+  P.seq.forEach((s, i) => {
+    const key = s.grp || s.id, last = out[out.length - 1];
+    if (last && last.grp === key) { last.i1 = i; last.end = st[i] + segDur(s); return; }
+    out.push({grp: key, i0: i, i1: i, start: st[i], end: st[i] + segDur(s), lib: !!s.lib, name: s.name});
+  });
+  let n = 0;
+  out.forEach(p => { if (!p.lib) p.n = ++n; p.title = (P.playNames && P.playNames[p.grp]) || ''; });
+  return out;
+}
+function playAt(t) { const ps = plays(); return ps.find(p => t >= p.start - 1e-6 && t < p.end - 1e-6) || ps[ps.length - 1] || null; }
+function playLabel(p) { return p.lib ? '🎬 ' + (p.title || p.name) : `J${p.n}` + (p.title ? ' · ' + p.title : ''); }
+function view() {  // [vA, vB]: lo que muestra la línea de tiempo
+  if (Focus) { const p = plays().find(x => x.grp === Focus); if (p) return [p.start, p.end, p]; Focus = null; }
+  return [0, total(), null];
+}
+function setFocus(grp, seekStart = true) {
+  Focus = grp; pxsAuto = true; Range.clear && (Range.a = Range.b = 0);
+  const [a] = view();
+  if (seekStart) { pause(); setT(a + 0.001); }
+  renderAll();
+}
+function renderPlays() {
+  const bar = $('#playsBar'); if (!P) { bar.innerHTML = ''; return; }
+  const ps = plays(), cur = Focus ? ps.find(p => p.grp === Focus) : null;
+  bar.innerHTML = `<span class="lbl">🏈 Jugadas</span>
+    <button type="button" class="secondary ${Focus ? '' : 'on'}" id="pAll" title="Ver toda la línea de tiempo">Ver todo</button>
+    <button type="button" class="secondary" id="pPrev" title="Jugada anterior (RePág)" ${ps.length ? '' : 'disabled'}>◀</button>
+    ${ps.map(p => `<button type="button" class="chip ${p.lib ? 'lib' : ''} ${Focus === p.grp ? 'on' : ''}" data-play="${esc(p.grp)}" title="${esc(playLabel(p))} · ${fmt(p.end - p.start)} (doble clic: ponerle nombre)">${esc(playLabel(p))}<small>${fmt(p.end - p.start, 0)}</small></button>`).join('')}
+    <button type="button" class="secondary" id="pNext" title="Jugada siguiente (AvPág)" ${ps.length ? '' : 'disabled'}>▶</button>
+    <button type="button" class="secondary ${loopPlay ? 'on' : ''}" id="pLoop" title="Repetir la jugada en bucle al reproducir">🔁 Repetir</button>
+    ${cur ? `<button type="button" class="secondary" id="pRename" title="Ponerle nombre a esta jugada">✏️ Nombre</button><span class="focus">Editando ${esc(playLabel(cur))}: el tiempo cuenta desde su inicio</span>` : ''}`;
+}
+$('#playsBar').addEventListener('click', e => {
+  const c = e.target.closest('[data-play]'), id = e.target.closest('button') && e.target.closest('button').id;
+  if (c) { setFocus(c.dataset.play); return; }
+  if (id === 'pAll') { Focus = null; pxsAuto = true; renderAll(); }
+  else if (id === 'pPrev' || id === 'pNext') stepPlay(id === 'pNext' ? 1 : -1);
+  else if (id === 'pLoop') { loopPlay = !loopPlay; renderPlays(); }
+  else if (id === 'pRename') namePlay(Focus);
+});
+$('#playsBar').addEventListener('dblclick', e => { const c = e.target.closest('[data-play]'); if (c) namePlay(c.dataset.play); });
+function stepPlay(dir) {
+  const ps = plays(); if (!ps.length) return;
+  const cur = Focus ? ps.findIndex(p => p.grp === Focus) : ps.indexOf(playAt(T));
+  const next = ps[clamp((cur < 0 ? 0 : cur) + dir, 0, ps.length - 1)];
+  setFocus(next.grp);
+}
+async function namePlay(grp) {
+  const p = plays().find(x => x.grp === grp); if (!p) return;
+  const name = await prompt2('✏️ Nombre de la jugada', `${playLabel(p)} · ${fmt(p.end - p.start)}\nEj.: «3ra y 5, pase a Metcalf» o «Blitz por el lado débil».`, p.title || '');
+  if (name === null) return;
+  edit(() => { P.playNames = P.playNames || {}; if (name.trim()) P.playNames[grp] = name.trim().slice(0, 60); else delete P.playNames[grp]; });
+}
+const tX = t => (t - view()[0]) * pxs;   // de tiempo a píxel en la línea de tiempo
+const xT = x => view()[0] + x / pxs;     // de píxel a tiempo
 function timeUI() {
   if (!P) return;
-  $('#tTime').textContent = `${fmt(T)} / ${fmt(total())}`;
-  $('#tlHead').style.left = (T * pxs) + 'px';
+  const [a, b, p] = view();
+  $('#tTime').textContent = p ? `${fmt(T - a)} / ${fmt(b - a)}` : `${fmt(T)} / ${fmt(total())}`;
+  $('#tTime').title = p ? `${playLabel(p)} · en el video final: ${fmt(T)} de ${fmt(total())}` : '';
+  $('#tlHead').style.left = tX(T) + 'px';
+  $('#tlHead').hidden = p && (T < a - 0.01 || T > b + 0.01);
   if (playing || Live.on) {  // que la aguja no se salga de la vista
-    const sc = $('#tlScroll'), x = T * pxs;
+    const sc = $('#tlScroll'), x = tX(T);
     if (x < sc.scrollLeft || x > sc.scrollLeft + sc.clientWidth - 40) sc.scrollLeft = Math.max(0, x - 80);
   }
 }
 function renderTimeline() {
   if (!P) return;
-  const sc = $('#tlScroll'), dur = Math.max(1, total());
+  renderPlays();
+  const [vA, vB] = view();
+  const sc = $('#tlScroll'), dur = Math.max(0.5, vB - vA);
   if (pxsAuto || !pxs) pxs = Math.max(2, (sc.clientWidth - 30) / dur);
   const width = Math.max(sc.clientWidth, dur * pxs + 60);
   $('#tlInner').style.width = width + 'px';
@@ -516,24 +586,27 @@ function renderTimeline() {
   let html = '';
   for (let t = 0; t <= dur + step; t += step) html += `<i style="left:${t * pxs}px"></i><span style="left:${t * pxs}px">${fmt(t, step < 1 ? 1 : 0)}</span>`;
   $('#tlRuler').innerHTML = html;
+  const inView = (a, b) => b > vA + 0.001 && a < vB - 0.001;
   const st = starts();
   $('#tlVideo').innerHTML = P.seq.map((s, i) => {
-    const d = segDur(s), slow = s.type !== 'hold' && Math.abs((+s.speed || 1) - 1) > 0.01;
-    const badges = (s.type === 'hold' ? '❄ ' : '') + (slow ? `🐢${(+s.speed).toFixed(2).replace(/0$/, '')}× ` : '') + (layoutOf(s) !== 'video' ? '🏈 ' : '') + (s.zoom && s.zoom.s > 1.001 ? '🔍 ' : '');
-    const name = s.type === 'hold' ? `Congelado ${d.toFixed(1)} s` : (s.name || 'Video');
-    return `<div class="blk ${s.type === 'hold' ? 'hold' : ''} ${slow ? 'slow' : ''} ${s.missing ? 'miss' : ''} ${sel && sel.kind === 'seg' && sel.id === s.id ? 'sel' : ''}" data-seg="${s.id}" style="left:${st[i] * pxs}px;width:${Math.max(6, d * pxs - 2)}px" title="${esc(name)} · ${fmt(d)}"><span class="grip l" data-grip="l"></span>${badges}${esc(name)}<span class="grip r" data-grip="r"></span></div>`;
+    const d = segDur(s); if (!inView(st[i], st[i] + d)) return '';
+    const slow = s.type !== 'hold' && Math.abs((+s.speed || 1) - 1) > 0.01;
+    const badges = (s.type === 'hold' ? '❄ ' : '') + (slow ? `🐢${(+s.speed).toFixed(2).replace(/0$/, '')}× ` : '') + (layoutOf(s) !== 'video' ? '🏈 ' : '') + (s.zoom && s.zoom.s > 1.001 ? '🔍 ' : '') + (s.tin && s.tin.type ? '🎞 ' : '');
+    const name = s.type === 'hold' ? `Congelado ${d.toFixed(1)} s` : (s.lib ? '🎬 ' : '') + (s.name || 'Video');
+    return `<div class="blk ${s.type === 'hold' ? 'hold' : ''} ${slow ? 'slow' : ''} ${s.missing ? 'miss' : ''} ${sel && sel.kind === 'seg' && sel.id === s.id ? 'sel' : ''}" data-seg="${s.id}" style="left:${tX(st[i])}px;width:${Math.max(6, d * pxs - 2)}px" title="${esc(name)} · ${fmt(d)}"><span class="grip l" data-grip="l"></span>${badges}${esc(name)}<span class="grip r" data-grip="r"></span></div>`;
   }).join('');
-  const lanes = [], ms = marksAbs().sort((a, b) => a.T0 - b.T0);
+  const lanes = [], ms = marksAbs().filter(m => inView(m.T0, m.T0 + m.dur)).sort((a, b) => a.T0 - b.T0);
   $('#tlMarks').innerHTML = ms.map(m => {
     let lane = lanes.findIndex(end => end <= m.T0 + 0.01); if (lane < 0) { lane = lanes.length; lanes.push(0); } lanes[lane] = m.T0 + m.dur;
     const tool = PB.TOOLS[m.tool] || {}, light = PB.light(m.color || '#fff');
     const label = m.tool === 'text' ? m.text : m.tool === 'player' ? (m.label || '') : tool.name;
-    return `<div class="mbar ${sel && sel.kind === 'mark' && sel.id === m.id ? 'sel' : ''}" data-mark="${m.id}" style="left:${m.T0 * pxs}px;width:${Math.max(8, m.dur * pxs)}px;top:${3 + lane * 22}px;background:${m.color};color:${light ? '#111' : '#fff'}" title="${esc(tool.name)} · ${fmt(m.T0)} → ${fmt(m.T0 + m.dur)}">${tool.icon || ''} ${esc(label || '')}${m.keys && m.keys.length ? ' 📍' : ''}<span class="grip" data-grip="r"></span></div>`;
+    return `<div class="mbar ${sel && sel.kind === 'mark' && sel.id === m.id ? 'sel' : ''}" data-mark="${m.id}" style="left:${tX(m.T0)}px;width:${Math.max(8, m.dur * pxs)}px;top:${3 + lane * 22}px;background:${m.color};color:${light ? '#111' : '#fff'}" title="${esc(tool.name)}${label && label !== tool.name ? ' «' + esc(label) + '»' : ''} · ${fmt(m.T0)} → ${fmt(m.T0 + m.dur)} (clic para elegirlo; Supr lo borra)">${tool.icon || ''} ${esc(label || '')}${m.keys && m.keys.length ? ' 📍' : ''}<span class="grip" data-grip="r"></span></div>`;
   }).join('');
   $('#tlAudio').innerHTML = P.audio.map(a => {
     const A = absT(a); if (A == null) return '';
     const len = a.len || a.duration || 1;
-    return `<div class="abar ${a.kind === 'sfx' ? 'sfx' : ''} ${sel && sel.kind === 'audio' && sel.id === a.id ? 'sel' : ''}" data-audio="${a.id}" style="left:${A * pxs}px;width:${Math.max(8, len * pxs)}px" title="${esc(a.name || '')} · ${fmt(A)}">${a.kind === 'voice' ? '🎙' : '🔊'} ${esc(a.name || '')}</div>`;
+    if (!inView(A, A + len)) return '';
+    return `<div class="abar ${a.kind === 'sfx' ? 'sfx' : ''} ${sel && sel.kind === 'audio' && sel.id === a.id ? 'sel' : ''}" data-audio="${a.id}" style="left:${tX(A)}px;width:${Math.max(8, len * pxs)}px" title="${esc(a.name || '')} · ${fmt(A)}">${a.kind === 'voice' ? '🎙' : '🔊'} ${esc(a.name || '')}</div>`;
   }).join('');
   Range.draw();
   timeUI();
@@ -543,7 +616,7 @@ const Range = {
   on() { return this.b - this.a >= 0.05; },
   set(a, b) { this.a = a; this.b = b; this.draw(); },
   clear() { this.a = this.b = 0; this.draw(); renderSide(); },
-  draw() { const el = $('#tlRange'); el.hidden = !this.on(); el.style.left = this.a * pxs + 'px'; el.style.width = (this.b - this.a) * pxs + 'px'; },
+  draw() { const el = $('#tlRange'); el.hidden = !this.on(); el.style.left = tX(this.a) + 'px'; el.style.width = (this.b - this.a) * pxs + 'px'; },
   async remove() {
     if (!this.on()) return;
     const a = this.a, b = Math.min(this.b, total());
@@ -570,7 +643,8 @@ const TL = {
   drag: null,
   down(e) {
     if (!P || Live.on) return;
-    const x = e.clientX - $('#tlInner').getBoundingClientRect().left, t = clamp(x / pxs, 0, total());
+    const [vA, vB] = view();
+    const x = e.clientX - $('#tlInner').getBoundingClientRect().left, t = clamp(xT(x), vA, vB);
     const blk = e.target.closest('[data-seg],[data-mark],[data-audio]'), grip = e.target.dataset.grip;
     if (e.shiftKey && (!blk || e.target.closest('#tlRuler'))) {  // Shift + arrastrar: elegir un pedazo para quitarlo
       pause(); Range.set(t, t); this.drag = {kind: 'range', a: t}; $('#tlScroll').setPointerCapture(e.pointerId); return;
@@ -597,8 +671,9 @@ const TL = {
   move(e) {
     const d = this.drag; if (!d) return;
     const x = e.clientX - $('#tlInner').getBoundingClientRect().left, dt = (x - (d.x0 || 0)) / pxs;
-    if (d.kind === 'scrub') { setT(clamp(x / pxs, 0, total())); return; }
-    if (d.kind === 'range') { const t = clamp(x / pxs, 0, total()); Range.set(Math.min(d.a, t), Math.max(d.a, t)); setT(t); return; }
+    const [vA, vB] = view();
+    if (d.kind === 'scrub') { setT(clamp(xT(x), vA, vB)); return; }
+    if (d.kind === 'range') { const t = clamp(xT(x), vA, vB); Range.set(Math.min(d.a, t), Math.max(d.a, t)); setT(t); return; }
     if (Math.abs(x - d.x0) > 2) d.moved = true;
     if (!d.moved) return;
     if (d.kind === 'segGrip') {
@@ -621,7 +696,7 @@ $('#tlScroll').addEventListener('pointerdown', e => TL.down(e));
 $('#tlScroll').addEventListener('pointermove', e => TL.move(e));
 $('#tlScroll').addEventListener('pointerup', () => TL.up());
 $('#zIn').addEventListener('click', () => { pxsAuto = false; pxs = Math.min(400, pxs * 1.6); renderTimeline(); });
-$('#zOut').addEventListener('click', () => { pxs = pxs / 1.6; const fit = ($('#tlScroll').clientWidth - 30) / Math.max(1, total()); if (pxs <= fit) { pxs = fit; pxsAuto = true; } renderTimeline(); });
+$('#zOut').addEventListener('click', () => { pxs = pxs / 1.6; const [za, zb] = view(), fit = ($('#tlScroll').clientWidth - 30) / Math.max(0.5, zb - za); if (pxs <= fit) { pxs = fit; pxsAuto = true; } renderTimeline(); });
 window.addEventListener('resize', () => renderTimeline());
 
 // ---------- tramos: agregar, congelar, dividir, cámara lenta ----------
@@ -638,17 +713,27 @@ async function addVideos() {
   const errs = items.filter(i => !i.ok).map(i => i.error);
   const good = items.filter(i => i.ok);
   if (!good.length) { say(errs.join(' · '), true, 7000); return; }
+  if (good.length === 1 && good[0].clip.duration > 180) {  // un partido o resumen largo: lo normal es sacar jugadas de él
+    const c = good[0].clip;
+    const how = await dialog({title: '¿Qué hago con este video?', body: `«${c.name}» dura ${fmt(c.duration, 0)}.\n\nLo más cómodo: ábrelo en ✂ Cortar, marca solo las jugadas que vas a analizar y cada una queda como su propia jugada (con su propio tiempo).`,
+      buttons: [{label: 'Cancelar', cls: 'secondary', value: null}, {label: 'Ponerlo completo', cls: 'secondary', value: 'whole'}, {label: '✂ Sacar jugadas de él', value: 'cut'}]});
+    if (!how) return;
+    if (how === 'cut') {
+      if (good[0].job) { say('⏳ Preparando el video (solo la primera vez)…', false, 120000); for (;;) { await new Promise(r => setTimeout(r, 800)); const j = (await api('/api/job/' + good[0].job)).job; if (j.status === 'done') { c.token = j.clip.token; break; } if (j.status === 'error') { say(j.error, true); return; } } say(''); }
+      Cut.open(c); return;
+    }
+  }
   let where = 'end';
   if (P.seq.length) {
     where = await dialog({title: '¿Dónde lo pongo?', body: good.length > 1 ? `${good.length} videos, en el orden en que los elegiste.` : good[0].clip.name,
       buttons: [{label: 'Cancelar', cls: 'secondary', value: null}, {label: '⏮ Al inicio (intro)', cls: 'secondary', value: 'start'},
-        {label: '⤵ Después del tramo actual', cls: 'secondary', value: 'here'}, {label: 'Al final (outro) ⏭', value: 'end'}]});
+        {label: '⤵ Después de la jugada actual', cls: 'secondary', value: 'here'}, {label: 'Al final (outro) ⏭', value: 'end'}]});
     if (!where) return;
   }
   const segs = good.map(i => newClip(i.clip));
   edit(() => {
     if (where === 'start') P.seq.unshift(...segs);
-    else if (where === 'here') { const info = segAt(T); P.seq.splice(info ? info.i + 1 : P.seq.length, 0, ...segs); }
+    else if (where === 'here') { const pl = playAt(T); P.seq.splice(pl ? pl.i1 + 1 : P.seq.length, 0, ...segs); }
     else P.seq.push(...segs);
   });
   pxsAuto = true;
@@ -690,7 +775,7 @@ function freezeAt(t, dur = 3) {
     else if (L > segDur(info.seg) - 0.05) { at = info.seg.out - 0.02; }
     else splitAt(t);
     const s = info.seg;
-    const hold = {id: uid(), type: 'hold', path: s.path, name: s.name, token: s.token, playable: s.playable, w: s.w, h: s.h, fps: s.fps, srcDur: s.srcDur,
+    const hold = {id: uid(), grp: s.grp, type: 'hold', path: s.path, name: s.name, token: s.token, playable: s.playable, w: s.w, h: s.h, fps: s.fps, srcDur: s.srcDur,
       at: Math.round(at * 1000) / 1000, dur, zoom: s.zoom ? {...s.zoom} : null, layout: s.layout || 'video', board: s.board ? {...s.board} : undefined};
     P.seq.splice(index, 0, hold);
     sel = {kind: 'seg', id: hold.id};
@@ -729,7 +814,7 @@ const Layout = {
   },
 };
 Layout.grip($('#vGrip'), 'x'); Layout.grip($('#hGrip'), 'y'); Layout.load();
-$('#bStop').addEventListener('click', () => { pause(); setT(0); });
+$('#bStop').addEventListener('click', () => { pause(); setT(view()[0] + (Focus ? 0.001 : 0)); });
 
 // 🏈 pizarra: interruptor + acomodo (por tramo)
 $('#layoutSel').innerHTML = Object.entries(PB.LAYOUTS).filter(([k]) => k !== 'video').map(([k, l]) => `<option value="${k}">${esc(l.name)}</option>`).join('');
@@ -1056,7 +1141,7 @@ function insertSegAt(t, seg) {  // en la aguja: si cae a media jugada, la corta 
   const L = t - info.start;
   if (L < 0.05) P.seq.splice(info.i, 0, seg);
   else if (L > segDur(info.seg) - 0.05) P.seq.splice(info.i + 1, 0, seg);
-  else { splitAt(t); P.seq.splice(info.i + 1, 0, seg); }
+  else { const right = splitAt(t); if (right) right.grp = uid(); P.seq.splice(info.i + 1, 0, seg); }
 }
 function renderChannel(box) {
   box.innerHTML = `<div class="card"><h3>🎬 Biblioteca del canal</h3><p>Tus animaciones de siempre: intro, outro y cortinillas para poner entre jugadas. Se guardan aquí una vez y las usas en todos tus proyectos. (Solo se guarda dónde está el archivo; tu video no se mueve.)</p>
@@ -1167,18 +1252,27 @@ const Cut = {
     $('#cutCount').textContent = this.frags.length ? `(${this.frags.length} · ${fmt(this.frags.reduce((a, f) => a + f.out - f.in, 0))})` : '';
     $('#cutInsert').disabled = !this.frags.length;
   },
-  insert() {
+  async insert() {
     if (!P || !this.frags.length) return;
     const segs = this.frags.map(f => { const c = newClip(f.clip); c.in = f.in; c.out = f.out; return c; });
     const where = $('#cutWhere').value;
+    const paths = new Set(this.frags.map(f => f.clip.path));
     edit(() => {
       if (where === 'start') P.seq.unshift(...segs);
-      else if (where === 'here' && P.seq.length) { const info = segAt(T); P.seq.splice(info.i + 1, 0, ...segs); }
+      else if (where === 'here' && P.seq.length) { const pl = playAt(T); P.seq.splice(pl ? pl.i1 + 1 : P.seq.length, 0, ...segs); }
       else P.seq.push(...segs);
     });
-    pxsAuto = true; sel = {kind: 'seg', id: segs[0].id}; setT(segStart(segs[0].id) + 0.01);
-    say(`✂ ${segs.length} fragmento(s) en la línea de tiempo (${fmt(segs.reduce((a, s) => a + segDur(s), 0))}).`);
-    this.frags = []; this.close(); renderAll();
+    this.frags = []; this.close();
+    say(`✂ ${segs.length} jugada(s) nuevas (${fmt(segs.reduce((a, s) => a + segDur(s), 0))}). Arriba de la línea de tiempo: clic en una para trabajar solo en ella.`, false, 7000);
+    // ¿el video completo (la fuente) también está en la línea de tiempo? lo normal es quitarlo y quedarse con las jugadas
+    const whole = P.seq.filter(s => s.type !== 'hold' && paths.has(s.path) && !segs.includes(s) && s.in <= 0.5 && s.out >= (s.srcDur || 0) - 0.5);
+    if (whole.length) {
+      const ids = new Set(whole.map(s => s.id)), nm = P.marks.filter(m => ids.has(m.seg)).length, na = P.audio.filter(a => ids.has(a.seg)).length;
+      const ok = await ask('¿Quito el video completo?', `En la línea de tiempo también está el video completo («${whole[0].name}», ${fmt(segDur(whole[0]), 0)}).\nSi lo quito, en tu video final quedan solo las jugadas que cortaste.${nm || na ? `\nSe quitan también ${nm ? nm + ' dibujo(s)' : ''}${nm && na ? ' y ' : ''}${na ? na + ' audio(s)' : ''} que tenías en él.` : ''}\nTu archivo de video no se toca. Se deshace con ↶.`, 'Sí, quitarlo', 'No, dejarlo');
+      if (ok) edit(() => { P.seq = P.seq.filter(s => !ids.has(s.id)); P.marks = P.marks.filter(m => !ids.has(m.seg)); P.audio = P.audio.filter(a => !ids.has(a.seg)); });
+    }
+    sel = {kind: 'seg', id: segs[0].id};
+    setFocus(segs[0].grp);
   },
   tick() {
     if ($('#cutBack').hidden || !this.clip) return;
@@ -1236,6 +1330,7 @@ function renderSounds(box) {
 }
 function renderHelp(box) {
   box.innerHTML = `<div class="card"><h3>⌨ Atajos</h3><p><b>Espacio</b> reproducir / pausa · <b>← →</b> un cuadro · <b>Shift + ← →</b> 5 segundos · <b>Inicio / Fin</b><br>Los bordes entre el video, el panel y la línea de tiempo se jalan para cambiar su tamaño (doble clic: tamaño normal)<br><b>Ctrl+Z / Ctrl+Y</b> deshacer / rehacer · <b>Supr</b> borra lo elegido<br>Letras de herramientas: ${Object.values(PB.TOOLS).map(t => `<b>${t.key}</b> ${esc(t.name.split(' (')[0])}`).join(' · ')}<br><b>Shift</b> al dibujar: líneas rectas a 15° y figuras parejas.</p></div>
+    <div class="card"><h3>🏈 Por jugadas</h3><p>Cada video o fragmento que cortas es una <b>jugada</b> (con sus congelados y cámara lenta). En la barra <b>🏈 Jugadas</b> (arriba de la línea de tiempo) dale clic a una para trabajar solo en ella: su tiempo cuenta desde 0:00, <b>⏮</b> regresa a su inicio, <b>▶</b> se detiene al final y <b>🔁 Repetir</b> la repite. <b>RePág / AvPág</b> cambian de jugada. Doble clic en una jugada para ponerle nombre.</p></div>
     <div class="card"><h3>✂ Cortar y armar</h3><p><b>✂ Cortar video</b>: abre un video largo, marca <b>I</b> (inicio) y <b>O</b> (fin), <b>Enter</b> agrega el fragmento; saca los que quieras y «Poner los fragmentos» los une en la línea de tiempo.<br><b>Quitar un pedazo</b>: <b>Shift + arrastrar</b> en la regla de tiempo y <b>Supr</b> (o «🗑 Quitar este pedazo»).<br><b>🎬 Canal</b>: guarda tu intro, outro y cortinillas y ponlas donde está la aguja o <b>entre cada jugada</b>.<br><b>Transición</b>: elige un tramo y en «Transición al entrar» pon fundido a negro o destello blanco (o en todos los cambios de jugada).</p></div>
     <div class="card"><h3>🔴 En vivo</h3><p>Corre el video y explica como en la transmisión: <b>Espacio</b> congela / sigue, <b>S</b> cámara lenta, <b>←</b> regresa 5 s, <b>D</b> pizarra, <b>Supr</b> limpia, <b>Esc</b> termina. Las letras de las herramientas siguen funcionando. Tu voz se graba con el micrófono. Al terminar, todo queda en la línea de tiempo para que lo corrijas.</p></div>
     <div class="card"><h3>⬆ YouTube</h3><p>Exporta MP4 1080p (H.264 + AAC, como lo recomienda YouTube). Al exportar eliges dónde guardarlo (la próxima vez abre en la última carpeta que usaste). La 🖼 miniatura sale en 1280×720.</p></div>`;
@@ -1539,7 +1634,7 @@ async function openProject(id) {
   let d;
   try { d = await api('/api/project?id=' + encodeURIComponent(id)); } catch (e) { say(e.message, true); return; }
   P = d.project; P.marks = P.marks || []; P.audio = P.audio || []; P.seq = P.seq || [];
-  T = 0; sel = null; undoStack = []; redoStack = []; dirty = false; pxsAuto = true; playing = false;
+  T = 0; sel = null; undoStack = []; redoStack = []; dirty = false; pxsAuto = true; playing = false; Focus = null;
   VIDEOS.forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); }); VIDEOS.clear(); AUDIOS.clear();
   $('#home').hidden = true; $('#editor').hidden = false; document.body.classList.add('editing');
   ['#pName', '#bHome', '#bThumb', '#bExport'].forEach(q => { $(q).hidden = false; });
@@ -1577,8 +1672,9 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === ' ') { e.preventDefault(); playing ? pause() : play(); return; }
   if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); pause(); setT(T + (k === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 5 : 1 / (P.fps || 30))); return; }
-  if (k === 'Home') { e.preventDefault(); pause(); setT(0); return; }
-  if (k === 'End') { e.preventDefault(); pause(); setT(total()); return; }
+  if (k === 'Home') { e.preventDefault(); pause(); setT(view()[0] + (Focus ? 0.001 : 0)); return; }
+  if (k === 'End') { e.preventDefault(); pause(); setT(view()[1] - (Focus ? 0.001 : 0)); return; }
+  if (k === 'PageDown' || k === 'PageUp') { e.preventDefault(); stepPlay(k === 'PageDown' ? 1 : -1); return; }
   if ((k === 'Delete' || k === 'Backspace') && Range.on()) { e.preventDefault(); Range.remove(); return; }
   if ((k === 'Delete' || k === 'Backspace') && sel) {
     e.preventDefault();

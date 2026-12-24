@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EC-Playbook</title>
-  <link rel="icon" href="/img/ecplaybook.png?v=1.2.2">
+  <link rel="icon" href="/img/ecplaybook.png?v=1.3.0">
   <style>
     :root {
       color-scheme: dark;
@@ -117,7 +117,15 @@
     @keyframes pulse { 50% { opacity: .65; } }
 
     /* --- línea de tiempo --- */
-    #timeline { grid-column: 2 / -1; grid-row: 3; background: var(--surface); height: 100%; min-height: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); }
+    #timeline { grid-template-rows: auto minmax(0, 1fr); grid-column: 2 / -1; grid-row: 3; background: var(--surface); height: 100%; min-height: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); }
+    #playsBar { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--border); background: var(--bg); overflow-x: auto; min-height: 40px; }
+    #playsBar button { padding: 5px 9px; font-size: .78rem; flex: none; }
+    #playsBar .chip { background: var(--surface-2); color: var(--text); max-width: 230px; overflow: hidden; text-overflow: ellipsis; border: 2px solid transparent; }
+    #playsBar .chip.lib { background: #3a2f1f; color: #ffd9a8; }
+    #playsBar .chip.on { background: var(--accent); color: #fff; border-color: #fff; }
+    #playsBar .chip small { opacity: .75; font-weight: 500; margin-left: 4px; }
+    #playsBar .lbl { font-size: .72rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; flex: none; }
+    #playsBar .focus { color: var(--warn); font-size: .78rem; font-weight: 700; flex: none; }
     .tl-names { display: grid; grid-template-rows: 26px 54px 1fr 40px; border-right: 1px solid var(--border); font-size: .78rem; color: var(--muted); font-weight: 700; }
     .tl-names div { display: flex; align-items: center; padding: 0 10px; border-bottom: 1px solid var(--border); }
     .tl-names .zoom { gap: 4px; padding: 0 6px; }
@@ -321,6 +329,7 @@
 
     <div class="grip" id="hGrip" title="Jala para cambiar el alto de la línea de tiempo" role="separator" aria-orientation="horizontal"></div>
     <section id="timeline">
+      <div id="playsBar" aria-label="Jugadas"></div>
       <div class="tl-names">
         <div class="zoom"><button type="button" class="secondary" id="zOut" title="Alejar">−</button><button type="button" class="secondary" id="zIn" title="Acercar">+</button></div>
         <div>🎞 Video</div><div>✏️ Dibujos</div><div>🎙 Voz / 🔊</div>
@@ -348,7 +357,7 @@
       <div class="cutside">
         <h3>Fragmentos <span class="muted" id="cutCount"></span></h3>
         <div class="cutlist" id="cutList"></div>
-        <div class="field"><label for="cutWhere">Ponerlos en la línea de tiempo</label><select id="cutWhere"><option value="end">Al final</option><option value="here">Después del tramo actual</option><option value="start">Al inicio</option></select></div>
+        <div class="field"><label for="cutWhere">Ponerlos en la línea de tiempo</label><select id="cutWhere"><option value="here">Después de la jugada actual</option><option value="end">Al final</option><option value="start">Al inicio</option></select></div>
         <button type="button" id="cutInsert" disabled>➕ Poner los fragmentos</button>
       </div>
     </div>

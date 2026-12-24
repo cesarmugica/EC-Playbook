@@ -1,5 +1,14 @@
 # Historial de versiones
 
+## 1.3.0 — Editar por jugadas
+- **🏈 Jugadas:** cada video o fragmento que cortas es una jugada, con sus congelados, cámara lenta y divisiones. Arriba de la línea de tiempo hay una barra con todas (J1, J2, J3…, y tus 🎬 cortinillas).
+- **Trabaja en una sola jugada:** dale clic y la línea de tiempo muestra solo esa jugada, con **su propio tiempo desde 0:00** aunque en el video final esté en el minuto 12. **⏮** regresa al inicio de la jugada, **▶** se detiene al final de la jugada y **🔁 Repetir** la repite en bucle mientras explicas. **◀ ▶** o **RePág / AvPág** pasan a la jugada anterior o siguiente, y «Ver todo» regresa a la vista completa.
+- **Ponle nombre a cada jugada** (doble clic o «✏️ Nombre»): «3ra y 5, pase a Metcalf», «Blitz por el lado débil»…
+- **Las jugadas nuevas van después de la jugada en la que estás**, no al final. Al terminar de cortar, se abre la primera jugada nueva.
+- **Video largo = fuente:** al agregar un video de más de 3 minutos (un partido o un resumen) te pregunta si quieres sacar jugadas de él con ✂ Cortar o ponerlo completo. Si el video completo ya está en la línea de tiempo, al poner las jugadas te ofrece quitarlo para que en tu video final queden solo las jugadas.
+- **🧹 Limpiar** ahora pregunta: «Terminarlos aquí» (siguen antes de este momento) o «Borrarlos» (se quitan por completo). Antes solo los terminaba y quedaban como cuadritos en la pista de dibujos.
+- Arreglado: congelar dentro de una jugada la partía en tres.
+
 ## 1.2.2 — Tamaños a tu gusto y control cuadro por cuadro
 - **Jala los bordes:** el borde entre el video y el panel derecho cambia el ancho del panel, y el borde de arriba de la línea de tiempo cambia su alto. EC-Playbook recuerda cómo los dejaste; doble clic en un borde lo regresa al tamaño normal.
 - El panel derecho ya no se corta a la derecha (botones y casillas se acomodan al ancho).
