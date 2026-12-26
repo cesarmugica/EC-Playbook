@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.4.0 — Explicar con el cuadro congelado
+- **🗣 Explicar aquí** (abajo del video): congela el cuadro donde está la aguja y empieza a grabar tu voz. **El congelado dura lo que hables**: mientras explicas, dibuja las rutas de escape, los bloqueos, etc. Cuando quieras que arranque la jugada dale **Espacio** (o «▶ Que siga la jugada»): el video corre y tu voz se sigue grabando. **⏹ Terminar narración** cuando acabes. En el video final queda el cuadro quieto con tu explicación y luego la jugada corriendo por tus rutas.
+- **Lo que dibujas en un congelado dura hasta el final de la jugada** (antes desaparecía al terminar el congelado), para que se vea a los jugadores irse por las rayas que pintaste. En el panel del dibujo hay un botón nuevo, **«⇥ Fin de la jugada»**.
+- Dibujar mientras narras ya no detiene la reproducción (antes la pausaba y tu voz se desfasaba). El trazo queda en el momento en que lo empezaste a dibujar.
+- **🎙 Narrar** desde el inicio de un congelado también lo alarga mientras hablas, y la narración termina sola al llegar al final de la jugada o del video.
+
 ## 1.3.1 — Vista previa de las formaciones
 - En **🏈 Pizarra › 📋 Formaciones**, al pasar el mouse sobre una formación aparece al lado una tarjeta con la formación dibujada en el campo: cada jugador con su posición (QB, WR, CB, S…), con los colores de ofensiva y defensa de tu pizarra. Así ves si es la que buscas antes de ponerla. Funciona con las del banco y con ⭐ las tuyas.
 - La vista se acomoda a cada formación para que quepa completa, también las de equipos especiales (el pateador del despeje o los que regresan la patada).

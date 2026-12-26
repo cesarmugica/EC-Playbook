@@ -189,11 +189,15 @@ function tick(now) {
       const t = info.start + (v.currentTime - s.in) / (+s.speed || 1);  // el video manda (si se traba, el tiempo espera)
       T = Math.abs(t - T) < 0.5 ? Math.max(T, t) : T + dt;
       if (v.currentTime >= s.out - 0.005) T = info.start + segDur(s) + 0.0005;
-    } else if (s && s.type === 'hold') T += dt;
+    } else if (s && s.type === 'hold') {
+      T += dt;
+      if (Voice.rec && Voice.growId === s.id && T > info.start + segDur(s) - 0.15) s.dur = Math.round((T - info.start + 0.15) * 1000) / 1000;  // 🗣 dura lo que hables
+    }
     else if (!v) T += dt;
     if (T >= total()) { T = total(); pause(); }
     if (Focus) { const [fa, fb] = view(); if (T >= fb - 0.005) { if (loopPlay) { T = fa + 0.001; syncMedia(false); } else { T = fb - 0.001; pause(); } } }
     syncMedia(playing);
+    if (!playing && Voice.rec && !Voice.stopping) Voice.stop();  // se acabó la línea de tiempo o la jugada: termina la narración
   }
   draw();
   timeUI();
@@ -267,10 +271,11 @@ function stagePoint(e) {
   return [clamp((e.clientX - r.left) / r.width * W, 0, W), clamp((e.clientY - r.top) / r.height * H, 0, H)];
 }
 function curLayout() { if (Live.on) return Live.layout; const info = P && P.seq.length ? segAt(T) : null; return info ? layoutOf(info.seg) : 'video'; }
-function defaultDur() {  // en un congelado: hasta que termine; en video corriendo: unos segundos
+function defaultDur() {  // en un congelado: hasta el final de la jugada (se ve a los jugadores irse por tus rutas); en video corriendo: unos segundos
   const info = segAt(T); if (!info) return 4;
   const left = info.start + segDur(info.seg) - T;
-  return info.seg.type === 'hold' ? Math.max(1, left) : clamp(left, 1.5, 6);
+  if (info.seg.type === 'hold') { const pl = playAt(T); return Math.max(1, (pl ? pl.end : info.start + segDur(info.seg)) - T); }
+  return clamp(left, 1.5, 6);
 }
 let playerNo = 1;
 const Draw = {
@@ -285,7 +290,7 @@ const Draw = {
     if (!pane) return;
     const xf = PB.paneXf(curLayout(), pane), lp = PB.toLocal(xf, ...p);
     this.xf = xf;
-    if (playing && !Live.on) pause();
+    if (playing && !Live.on && !Voice.rec) pause();
     stage.setPointerCapture(e.pointerId);
     this.t0 = performance.now();
     const base = {id: uid(), tool: style.tool, color: tool.field || style.color, width: tool.field ? 8 : style.width, dash: !!(tool.dash || style.dash),
@@ -367,7 +372,9 @@ const Draw = {
     if (!m.animDur) m.animDur = tool.dot ? 0.3 : 0.6;
     if (Live.on) { Live.addMark(m); return; }
     m.dur = defaultDur();
-    edit(() => { anchor(m, T); P.marks.push(m); });
+    const at = Voice.rec && playing ? Math.max(0, T - (m.animDur || 0)) : T;  // narrando: el trazo empieza cuando lo empezaste a dibujar
+    if (Voice.rec && Voice.growId && segAt(T).seg.type === 'hold') Voice.marks.push(m.id);  // se reajustan al final de la jugada al terminar
+    edit(() => { anchor(m, at); P.marks.push(m); });
     sel = {kind: 'mark', id: m.id}; renderSide();
   },
   hitAt(p) {
@@ -837,7 +844,7 @@ function transportUI() {
   $('#boardOn').checked = lay !== 'video';
   if (lay !== 'video') $('#layoutSel').value = lay;
   $('#layoutSel').disabled = lay === 'video';
-  ['#bFreeze', '#bSplit', '#bVoice', '#bLive', '#boardOn', '#bPlay', '#bStop', '#bFrameB', '#bFrameF', '#bBack5', '#bFwd5'].forEach(q => { $(q).disabled = !P || !P.seq.length; });
+  ['#bFreeze', '#bSplit', '#bVoice', '#bExplain', '#bLive', '#boardOn', '#bPlay', '#bStop', '#bFrameB', '#bFrameF', '#bBack5', '#bFwd5'].forEach(q => { $(q).disabled = !P || !P.seq.length; });
   $('#bExport').disabled = $('#bThumb').disabled = !P || !P.seq.length;
 }
 
@@ -950,7 +957,7 @@ function renderMark(box, m) {
     </div>
     <div class="card"><h3>⏱ Cuándo se ve</h3>
       <div class="row2"><div class="field"><label>Aparece (s)</label><input type="number" id="mAt" step="0.1" min="0" value="${num(A, 2)}"></div><div class="field"><label>Dura (s)</label><input type="number" id="mDur" step="0.1" min="0.2" value="${num(m.dur, 2)}"></div></div>
-      <div class="btnrow"><button type="button" class="secondary" id="mHere">Aparece aquí</button><button type="button" class="secondary" id="mEndHere">Termina aquí</button><button type="button" class="secondary" id="mSegEnd" title="Hasta que termine el tramo">⇥ Fin del tramo</button></div>
+      <div class="btnrow"><button type="button" class="secondary" id="mHere">Aparece aquí</button><button type="button" class="secondary" id="mEndHere">Termina aquí</button><button type="button" class="secondary" id="mSegEnd" title="Hasta que termine el tramo">⇥ Fin del tramo</button><button type="button" class="secondary" id="mPlayEnd" title="Hasta que termine la jugada">⇥ Fin de la jugada</button></div>
       <div class="field"><label>Cómo aparece</label><select id="mAnim"><option value="draw">✍ Se va dibujando</option><option value="pop">⚡ Aparece de golpe</option><option value="fade">🌫 Aparece suave</option><option value="none">Sin animación</option></select></div>
       <div class="field"><label>Rapidez del dibujo: <b id="mADT">${num(m.animDur || 0.6, 1)} s</b></label><input type="range" id="mAD" min="0.1" max="3" step="0.1" value="${m.animDur || 0.6}"></div></div>
     <div class="card"><h3>📍 Seguir al jugador</h3>
@@ -978,6 +985,7 @@ function renderMark(box, m) {
   on('#mHere', 'click', () => edit(() => { anchor(m, T); }));
   on('#mEndHere', 'click', () => { const a = absT(m); if (T <= a + 0.1) { say('La aguja está antes de que aparezca.'); return; } edit(() => { m.dur = num(T - a, 2); }); });
   on('#mSegEnd', 'click', () => { const info = segAt(absT(m)); edit(() => { m.dur = Math.max(0.2, num(info.start + segDur(info.seg) - absT(m), 2)); }); });
+  on('#mPlayEnd', 'click', () => { const pl = playAt(absT(m)); if (pl) edit(() => { m.dur = Math.max(0.2, num(pl.end - absT(m), 2)); }); });
   on('#mAnim', 'change', e => edit(() => { m.anim = e.target.value; }));
   on('#mAD', 'input', e => { m.animDur = +e.target.value; $('#mADT').textContent = num(m.animDur, 1) + ' s'; });
   on('#mAD', 'change', () => { snapshot(); changed(); });
@@ -1376,6 +1384,7 @@ function renderHelp(box) {
   box.innerHTML = `<div class="card"><h3>⌨ Atajos</h3><p><b>Espacio</b> reproducir / pausa · <b>← →</b> un cuadro · <b>Shift + ← →</b> 5 segundos · <b>Inicio / Fin</b><br>Los bordes entre el video, el panel y la línea de tiempo se jalan para cambiar su tamaño (doble clic: tamaño normal)<br><b>Ctrl+Z / Ctrl+Y</b> deshacer / rehacer · <b>Supr</b> borra lo elegido<br>Letras de herramientas: ${Object.values(PB.TOOLS).map(t => `<b>${t.key}</b> ${esc(t.name.split(' (')[0])}`).join(' · ')}<br><b>Shift</b> al dibujar: líneas rectas a 15° y figuras parejas.</p></div>
     <div class="card"><h3>🏈 Por jugadas</h3><p>Cada video o fragmento que cortas es una <b>jugada</b> (con sus congelados y cámara lenta). En la barra <b>🏈 Jugadas</b> (arriba de la línea de tiempo) dale clic a una para trabajar solo en ella: su tiempo cuenta desde 0:00, <b>⏮</b> regresa a su inicio, <b>▶</b> se detiene al final y <b>🔁 Repetir</b> la repite. <b>RePág / AvPág</b> cambian de jugada. Doble clic en una jugada para ponerle nombre.</p></div>
     <div class="card"><h3>✂ Cortar y armar</h3><p><b>✂ Cortar video</b>: abre un video largo, marca <b>I</b> (inicio) y <b>O</b> (fin), <b>Enter</b> agrega el fragmento; saca los que quieras y «Poner los fragmentos» los une en la línea de tiempo.<br><b>Quitar un pedazo</b>: <b>Shift + arrastrar</b> en la regla de tiempo y <b>Supr</b> (o «🗑 Quitar este pedazo»).<br><b>🎬 Canal</b>: guarda tu intro, outro y cortinillas y ponlas donde está la aguja o <b>entre cada jugada</b>.<br><b>Transición</b>: elige un tramo y en «Transición al entrar» pon fundido a negro o destello blanco (o en todos los cambios de jugada).</p></div>
+    <div class="card"><h3>🗣 Explicar con el cuadro congelado</h3><p>Pon la aguja donde empieza la jugada y dale <b>🗣 Explicar aquí</b>: el cuadro se congela y se graba tu voz; el congelado dura lo que hables. Dibuja las rutas mientras explicas (duran hasta el final de la jugada). <b>Espacio</b> arranca la jugada sin dejar de grabar; <b>⏹ Terminar narración</b> cuando acabes. En el video final queda: el cuadro quieto con tu explicación, y luego la jugada corriendo por tus rutas.</p></div>
     <div class="card"><h3>🔴 En vivo</h3><p>Corre el video y explica como en la transmisión: <b>Espacio</b> congela / sigue, <b>S</b> cámara lenta, <b>←</b> regresa 5 s, <b>D</b> pizarra, <b>Supr</b> limpia, <b>Esc</b> termina. Las letras de las herramientas siguen funcionando. Tu voz se graba con el micrófono. Al terminar, todo queda en la línea de tiempo para que lo corrijas.</p></div>
     <div class="card"><h3>⬆ YouTube</h3><p>Exporta MP4 1080p (H.264 + AAC, como lo recomienda YouTube). Al exportar eliges dónde guardarlo (la próxima vez abre en la última carpeta que usaste). La 🖼 miniatura sale en 1280×720.</p></div>`;
 }
@@ -1530,35 +1539,65 @@ $('#lStop').addEventListener('click', () => Live.stop());
 
 // ---------- 🎙 narrar sobre lo que ya está editado ----------
 const Voice = {
-  rec: null, stream: null, chunks: [], T0: 0,
-  async toggle() {
+  rec: null, stream: null, chunks: [], T0: 0, growId: null, stopping: false, marks: [],
+  fixMarks() {  // lo dibujado en el congelado dura hasta el final de la jugada (que se recorrió mientras hablabas)
+    for (const id of this.marks) { const m = P.marks.find(x => x.id === id), A = m && absT(m), pl = m && playAt(A); if (pl) m.dur = Math.max(0.3, num(pl.end - A, 2)); }
+    this.marks = [];
+  },
+  // explain = true: «🗣 Explicar aquí»: congela el cuadro en la aguja y el congelado dura lo que hables (Espacio: que siga la jugada)
+  async toggle(explain = false) {
     if (this.rec) return this.stop();
     if (!P || !P.seq.length) return;
     try { this.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); }
     catch (_) { say('No se pudo usar el micrófono (revisa que esté conectado y que Windows le dé permiso).', true, 7000); return; }
+    pause();
+    if (T >= total() - 0.1 && !explain) setT(Focus ? view()[0] + 0.001 : 0);
+    this.growId = null; this.marks = []; this.explained = false;
+    let info = segAt(T);
+    if (explain) {
+      if (info.seg.type !== 'hold') { freezeAt(T, 0.5); info = segAt(T); }
+      if (info.seg.type === 'hold') { snapshot(); this.growId = info.seg.id; }
+    } else if (info.seg.type === 'hold' && T - info.start < 0.3) { snapshot(); this.growId = info.seg.id; }  // narrar desde el inicio de un congelado: también crece
     const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
     this.chunks = []; this.rec = new MediaRecorder(this.stream, mime ? {mimeType: mime} : {});
     this.rec.ondataavailable = e => { if (e.data.size) this.chunks.push(e.data); };
-    if (T >= total() - 0.1) setT(0);
-    this.T0 = T; this.rec.start(500); play();
-    $('#bVoice').textContent = '⏹ Terminar narración'; $('#bVoice').classList.add('rec');
+    this.explained = !!this.growId;
+    this.T0 = T; this.rec.start(250); play();
+    this.ui();
+    if (this.growId) say('🎙 Grabando. El cuadro se queda congelado mientras hablas y dibujas las rutas. Dale Espacio cuando quieras que arranque la jugada (sigues grabando); ⏹ para terminar.', false, 9000);
+  },
+  release() {  // Espacio: termina el congelado justo aquí y la jugada sigue, sin dejar de grabar
+    if (!this.growId) return;
+    const s = P.seq.find(x => x.id === this.growId), st = s && segStart(s.id);
+    if (s && st != null) { s.dur = Math.max(0.3, Math.round((T - st) * 1000) / 1000); T = st + s.dur + 0.0005; }
+    this.growId = null; this.fixMarks(); this.ui(); renderTimeline();
+  },
+  ui() {
+    const b = $('#bVoice'), e = $('#bExplain');
+    b.textContent = this.rec ? '⏹ Terminar narración' : '🎙 Narrar'; b.classList.toggle('rec', !!this.rec);
+    e.textContent = this.rec && this.growId ? '▶ Que siga la jugada' : '🗣 Explicar aquí'; e.disabled = !!this.rec && !this.growId;
   },
   async stop() {
-    const rec = this.rec; this.rec = null; pause();
+    if (!this.rec || this.stopping) return;
+    this.stopping = true;
+    if (this.growId) { const s = P.seq.find(x => x.id === this.growId), st = s && segStart(s.id); if (s && st != null && T > st) s.dur = Math.max(0.3, Math.round((T - st) * 1000) / 1000); }
+    const rec = this.rec, grew = this.explained; this.growId = null; this.fixMarks(); pause();
     await new Promise(r => { rec.onstop = r; rec.stop(); });
+    this.rec = null; this.stopping = false;
     this.stream.getTracks().forEach(t => t.stop());
-    $('#bVoice').textContent = '🎙 Narrar'; $('#bVoice').classList.remove('rec');
+    this.ui();
     const blob = new Blob(this.chunks, {type: rec.mimeType || 'audio/webm'});
-    if (blob.size < 2000) return;
+    if (blob.size < 2000) { if (grew) changed(); return; }
     try {
       const v = await upload('/api/voice/upload?project=' + P.id, 'voice', blob);
-      const a = {id: uid(), kind: 'voice', file: v.file, url: v.url, name: 'Narración', duration: v.duration, len: v.duration, vol: 1};
-      edit(() => { anchor(a, this.T0); P.audio.push(a); });
-      say('🎙 Narración agregada.');
-    } catch (e) { say(e.message, true); }
+      const a = {id: uid(), kind: 'voice', file: v.file, url: v.url, name: grew ? 'Explicación' : 'Narración', duration: v.duration, len: v.duration, vol: 1};
+      if (grew) { anchor(a, this.T0); P.audio.push(a); changed(); } else edit(() => { anchor(a, this.T0); P.audio.push(a); });
+      say(grew ? '🗣 Explicación agregada: el congelado dura lo que hablaste.' : '🎙 Narración agregada.');
+    } catch (e) { say(e.message, true); if (grew) changed(); }
   },
 };
-$('#bVoice').addEventListener('click', () => Voice.toggle());
+$('#bVoice').addEventListener('click', () => Voice.toggle(false));
+$('#bExplain').addEventListener('click', () => { if (Voice.rec && Voice.growId) Voice.release(); else if (!Voice.rec) Voice.toggle(true); });
 
 // ---------- ⬆ exportar para YouTube ----------
 let exporting = null;
@@ -1714,6 +1753,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) { e.preventDefault(); redo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (k === ' ' && Voice.rec) { e.preventDefault(); Voice.release(); return; }  // narrando: Espacio = que siga la jugada (no pausa)
   if (k === ' ') { e.preventDefault(); playing ? pause() : play(); return; }
   if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); pause(); setT(T + (k === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 5 : 1 / (P.fps || 30))); return; }
   if (k === 'Home') { e.preventDefault(); pause(); setT(view()[0] + (Focus ? 0.001 : 0)); return; }
