@@ -290,9 +290,11 @@
         <div id="liveCount" hidden></div>
         <div id="liveBar" hidden>
           <span class="rec" id="liveTime">0:00</span>
+          <span id="liveState" style="min-width:104px;font-weight:700">❄ congelado</span>
           <button type="button" id="lPause" title="Congelar / seguir (Espacio)">⏸ Congelar</button>
           <button type="button" class="secondary" id="lSlow" title="Cámara lenta (S)">🐢 Lenta</button>
           <button type="button" class="secondary" id="lBack" title="Regresar 5 s (←)">⏪ 5 s</button>
+          <button type="button" class="secondary" id="lFwd" title="Adelantar 5 s (→)">5 s ⏩</button>
           <button type="button" class="secondary" id="lBoard" title="Prender o apagar la pizarra (D)">🏈 Pizarra</button>
           <button type="button" class="secondary" id="lClear" title="Borrar los dibujos de la pantalla (Supr)">🧹 Limpiar</button>
           <button type="button" class="danger" id="lStop" title="Terminar (Esc)">⏹ Terminar</button>
@@ -314,9 +316,8 @@
         <label class="switch" title="Pantalla dividida: el video de un lado y la pizarra (campo visto desde arriba) del otro"><input type="checkbox" id="boardOn"><i></i>🏈 Pizarra</label>
         <select id="layoutSel" aria-label="Acomodo de la pantalla dividida" hidden></select>
         <span class="sep"></span>
-        <button type="button" class="secondary" id="bExplain" title="Congela el cuadro aquí y graba tu voz: el congelado dura lo que hables; dibuja las rutas mientras explicas y dale Espacio para que arranque la jugada">🗣 Explicar aquí</button>
         <button type="button" class="secondary" id="bVoice" title="Graba tu voz mientras corre la jugada">🎙 Narrar</button>
-        <button type="button" id="bLive" title="Modo en vivo: corre el video, congela, dibuja y habla; todo queda grabado y luego lo puedes editar">🔴 En vivo</button>
+        <button type="button" id="bLive" title="Grabar video: todo lo que se vea en la pantalla (congelado o corriendo), tus dibujos y tu voz quedan en el video final, segundo a segundo">⏺ Grabar</button>
       </div>
     </section>
 

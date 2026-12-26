@@ -688,6 +688,7 @@ const TL = {
       if (s.type === 'hold') { if (d.side === 'r') s.dur = Math.round(clamp(o.dur + dt, 0.2, 120) * 10) / 10; }
       else if (d.side === 'l') s.in = Math.round(clamp(o.in + dt * o.speed, 0, o.out - 0.1) * 100) / 100;
       else s.out = Math.round(clamp(o.out + dt * o.speed, o.in + 0.1, o.srcDur || 1e9) * 100) / 100;
+      if (s.type !== 'hold') { const st0 = segStart(s.id); setT(d.side === 'l' ? st0 + 0.001 : st0 + segDur(s) - 0.02); }  // ves el cuadro donde queda el corte
       pxsAuto = false; renderTimeline();
     } else if (d.kind === 'markMove') { anchor(d.m, Math.max(0, d.T0 + dt)); setT(absT(d.m) + 0.01); renderTimeline(); }
     else if (d.kind === 'markDur') { d.m.dur = Math.round(Math.max(0.2, d.dur + dt) * 100) / 100; renderTimeline(); }
@@ -696,7 +697,8 @@ const TL = {
   up() {
     const d = this.drag; this.drag = null; if (!d || d.kind === 'scrub') return;
     if (d.kind === 'range') { if (Range.b - Range.a < 0.05) Range.clear(); else { setSideTab('sel'); say('Pedazo elegido: «🗑 Quitar este pedazo» (o Supr) lo quita.'); } return; }
-    if (d.moved) changed(); else undoStack.pop();
+    if (d.moved) { changed(); renderSide(); if (d.kind === 'segGrip' && d.s.type !== 'hold') say(d.side === 'l' ? `✂ Quitaste el inicio: ahora empieza en ${fmt(d.s.in)} del video original.` : `✂ Quitaste el final: ahora termina en ${fmt(d.s.out)} del video original.`); }
+    else undoStack.pop();
   },
 };
 $('#tlScroll').addEventListener('pointerdown', e => TL.down(e));
@@ -844,7 +846,7 @@ function transportUI() {
   $('#boardOn').checked = lay !== 'video';
   if (lay !== 'video') $('#layoutSel').value = lay;
   $('#layoutSel').disabled = lay === 'video';
-  ['#bFreeze', '#bSplit', '#bVoice', '#bExplain', '#bLive', '#boardOn', '#bPlay', '#bStop', '#bFrameB', '#bFrameF', '#bBack5', '#bFwd5'].forEach(q => { $(q).disabled = !P || !P.seq.length; });
+  ['#bFreeze', '#bSplit', '#bVoice', '#bLive', '#boardOn', '#bPlay', '#bStop', '#bFrameB', '#bFrameF', '#bBack5', '#bFwd5'].forEach(q => { $(q).disabled = !P || !P.seq.length; });
   $('#bExport').disabled = $('#bThumb').disabled = !P || !P.seq.length;
 }
 
@@ -1384,8 +1386,7 @@ function renderHelp(box) {
   box.innerHTML = `<div class="card"><h3>⌨ Atajos</h3><p><b>Espacio</b> reproducir / pausa · <b>← →</b> un cuadro · <b>Shift + ← →</b> 5 segundos · <b>Inicio / Fin</b><br>Los bordes entre el video, el panel y la línea de tiempo se jalan para cambiar su tamaño (doble clic: tamaño normal)<br><b>Ctrl+Z / Ctrl+Y</b> deshacer / rehacer · <b>Supr</b> borra lo elegido<br>Letras de herramientas: ${Object.values(PB.TOOLS).map(t => `<b>${t.key}</b> ${esc(t.name.split(' (')[0])}`).join(' · ')}<br><b>Shift</b> al dibujar: líneas rectas a 15° y figuras parejas.</p></div>
     <div class="card"><h3>🏈 Por jugadas</h3><p>Cada video o fragmento que cortas es una <b>jugada</b> (con sus congelados y cámara lenta). En la barra <b>🏈 Jugadas</b> (arriba de la línea de tiempo) dale clic a una para trabajar solo en ella: su tiempo cuenta desde 0:00, <b>⏮</b> regresa a su inicio, <b>▶</b> se detiene al final y <b>🔁 Repetir</b> la repite. <b>RePág / AvPág</b> cambian de jugada. Doble clic en una jugada para ponerle nombre.</p></div>
     <div class="card"><h3>✂ Cortar y armar</h3><p><b>✂ Cortar video</b>: abre un video largo, marca <b>I</b> (inicio) y <b>O</b> (fin), <b>Enter</b> agrega el fragmento; saca los que quieras y «Poner los fragmentos» los une en la línea de tiempo.<br><b>Quitar un pedazo</b>: <b>Shift + arrastrar</b> en la regla de tiempo y <b>Supr</b> (o «🗑 Quitar este pedazo»).<br><b>🎬 Canal</b>: guarda tu intro, outro y cortinillas y ponlas donde está la aguja o <b>entre cada jugada</b>.<br><b>Transición</b>: elige un tramo y en «Transición al entrar» pon fundido a negro o destello blanco (o en todos los cambios de jugada).</p></div>
-    <div class="card"><h3>🗣 Explicar con el cuadro congelado</h3><p>Pon la aguja donde empieza la jugada y dale <b>🗣 Explicar aquí</b>: el cuadro se congela y se graba tu voz; el congelado dura lo que hables. Dibuja las rutas mientras explicas (duran hasta el final de la jugada). <b>Espacio</b> arranca la jugada sin dejar de grabar; <b>⏹ Terminar narración</b> cuando acabes. En el video final queda: el cuadro quieto con tu explicación, y luego la jugada corriendo por tus rutas.</p></div>
-    <div class="card"><h3>🔴 En vivo</h3><p>Corre el video y explica como en la transmisión: <b>Espacio</b> congela / sigue, <b>S</b> cámara lenta, <b>←</b> regresa 5 s, <b>D</b> pizarra, <b>Supr</b> limpia, <b>Esc</b> termina. Las letras de las herramientas siguen funcionando. Tu voz se graba con el micrófono. Al terminar, todo queda en la línea de tiempo para que lo corrijas.</p></div>
+    <div class="card"><h3>⏺ Grabar video</h3><p>Es como grabar la pantalla: <b>todo lo que se vea queda en tu video final, segundo a segundo</b>. Pon la aguja en la jugada y dale <b>⏺ Grabar</b>. Empieza <b>congelado</b>: explica y dibuja las rutas (si hablas 20 s, el video final tiene 20 s de cuadro quieto con tu voz). <b>Espacio</b> hace que corra la jugada y la vuelve a congelar, <b>← →</b> 5 s, <b>S</b> cámara lenta, <b>D</b> pizarra, <b>Supr</b> limpia, <b>Esc</b> termina. No se sale del fragmento: al llegar a su final se queda congelado. Al terminar, todo queda en la línea de tiempo por si quieres corregir algo.</p></div>
     <div class="card"><h3>⬆ YouTube</h3><p>Exporta MP4 1080p (H.264 + AAC, como lo recomienda YouTube). Al exportar eliges dónde guardarlo (la próxima vez abre en la última carpeta que usaste). La 🖼 miniatura sale en 1280×720.</p></div>`;
 }
 
@@ -1405,7 +1406,7 @@ const Live = {
       setT(segStart(next.id) + 0.01); info = segAt(T);
     }
     if (info.seg.missing || !info.seg.token) { say('Ese video no se puede reproducir todavía.', true); return; }
-    const choice = await dialog({title: '🔴 En vivo', body: `Arranca en ${fmt(T)} (${info.seg.name}).\n\nEspacio congela / sigue · S cámara lenta · ← regresa 5 s · D pizarra · Supr limpia · Esc termina.\nDibuja con las herramientas de la izquierda mientras explicas.`,
+    const choice = await dialog({title: '⏺ Grabar video', body: `Todo lo que se vea en la pantalla queda en tu video final, segundo a segundo, desde ${fmt(T)} (${info.seg.name}).\n\nEmpieza CONGELADO: explica y dibuja las rutas; el cuadro quieto también se graba.\nEspacio = que corra / congelar · ← → 5 s · S cámara lenta · D pizarra · Supr limpia · Esc termina.`,
       buttons: [{label: 'Cancelar', cls: 'secondary', value: null}, {label: 'Sin voz', cls: 'secondary', value: 'mute'}, {label: '🎙 Con mi voz', value: 'voice'}]});
     if (!choice) return;
     this.stream = null; this.rec = null; this.chunks = [];
@@ -1414,7 +1415,8 @@ const Live = {
       catch (_) { say('No se pudo usar el micrófono (revisa que esté conectado y que Windows le dé permiso). Sigo sin voz.', true, 7000); }
     }
     this.seg = info.seg; this.v = videoFor(info.seg); this.src0 = srcTime(info, T); this.T0 = T; this.layout = layoutOf(info.seg);
-    this.board = boardOf(info.seg); this.marks = []; this.pieces = []; this.rate = 1; this.paused = false;
+    this.board = boardOf(info.seg); this.marks = []; this.pieces = []; this.rate = 1; this.paused = true;
+    this.lo = info.seg.type === 'hold' ? 0 : info.seg.in; this.hi = info.seg.type === 'hold' ? (info.seg.srcDur || 1e9) : info.seg.out;  // no se sale del fragmento
     this.v.currentTime = this.src0; this.v.playbackRate = 1;
     this.v.muted = !info.seg.srcAudio || +info.seg.vol === 0; this.v.volume = clamp(info.seg.vol ?? 1, 0, 1);
     $('#liveCount').hidden = false;
@@ -1427,8 +1429,7 @@ const Live = {
       this.rec.start(500);
     }
     this.on = true; this.wall0 = performance.now();
-    this.cur = {type: 'clip', in: this.src0, speed: 1, t: 0, layout: this.layout};
-    this.v.play().catch(() => {});
+    this.cur = {type: 'hold', at: this.src0, t: 0, layout: this.layout};  // arranca congelado: tú decides cuándo corre
     $('#liveBar').hidden = false; document.body.classList.add('live');
     if (document.activeElement) document.activeElement.blur();
     this.ui();
@@ -1444,6 +1445,7 @@ const Live = {
     this.cur = this.paused ? {type: 'hold', at, t, layout: this.layout} : {type: 'clip', in: at, speed: this.rate, t, layout: this.layout};
   },
   pause() {
+    if (this.paused && this.v.currentTime >= this.hi - 0.06) { say('Ya llegaste al final de este fragmento: regresa con ← o termina con Esc (⏹).'); return; }
     this.close(); this.paused = !this.paused;
     if (this.paused) this.v.pause(); else { this.v.playbackRate = this.rate; this.v.play().catch(() => {}); }
     this.open(); this.ui();
@@ -1454,7 +1456,9 @@ const Live = {
     if (this.rate === 1) this.v.muted = !this.seg.srcAudio || +this.seg.vol === 0; else this.v.muted = true;
     this.ui();
   },
-  back() { this.close(); this.v.currentTime = Math.max(this.seg.type === 'hold' ? 0 : 0, this.v.currentTime - 5); this.open(); },
+  back() { this.jump(-5); },
+  fwd() { this.jump(5); },
+  jump(d) { this.close(); this.v.currentTime = clamp(this.v.currentTime + d, this.lo, this.hi - 0.05); this.open(); },
   toggleBoard() {
     this.close();
     this.layout = this.layout === 'video' ? (layoutOf(this.seg) !== 'video' ? layoutOf(this.seg) : ($('#layoutSel').value || 'lr')) : 'video';
@@ -1467,7 +1471,7 @@ const Live = {
     const t = this.now();
     T = this.T0 + t;
     $('#liveTime').textContent = fmt(t, 0);
-    if (!this.paused && (this.v.ended || this.v.currentTime >= (this.seg.srcDur || 1e9) - 0.06)) this.pause();  // se acabó el video: queda congelado
+    if (!this.paused && (this.v.ended || this.v.currentTime >= this.hi - 0.03)) this.pause();  // se acabó el fragmento: queda congelado (y se sigue grabando)
   },
   draw(ctx) {
     const fake = {...this.seg, layout: this.layout, board: this.board};
@@ -1478,7 +1482,8 @@ const Live = {
     if (Draw.draft) PB.drawAll(ctx, [{...Draw.draft, T0: t, dur: 9999, anim: 'none'}], t, {layout: this.layout});
   },
   ui() {
-    $('#lPause').textContent = this.paused ? '▶ Seguir' : '⏸ Congelar';
+    $('#lPause').textContent = this.paused ? '▶ Que corra' : '⏸ Congelar';
+    $('#liveState').textContent = this.paused ? '❄ congelado' : this.rate !== 1 ? '🐢 lenta' : '▶ corriendo';
     $('#lSlow').classList.toggle('on', this.rate !== 1);
     $('#lBoard').classList.toggle('on', this.layout !== 'video');
     transportUI();
@@ -1523,16 +1528,17 @@ const Live = {
         delete mm.liveT; delete mm.end;
         P.marks.push(mm);
       }
-      if (voice) P.audio.push({id: uid(), kind: 'voice', file: voice.file, url: voice.url, name: 'Narración en vivo', duration: voice.duration, len: voice.duration, vol: 1, seg: segs[0].id, at: 0});
+      if (voice) P.audio.push({id: uid(), kind: 'voice', file: voice.file, url: voice.url, name: 'Voz de la grabación', duration: voice.duration, len: voice.duration, vol: 1, seg: segs[0].id, at: 0});
     });
     setT(segStart(P.seq[i + (P.seq[i] && this.src0 - s.in > 0.05 ? 1 : 0)].id) || 0);
-    say(`✅ En vivo listo: ${pieces.length} tramo(s), ${this.marks.length} dibujo(s)${voice ? ' y tu voz' : ''}. Ya puedes corregir todo en la línea de tiempo.`, false, 7000);
+    say(`✅ Grabación lista: ${pieces.length} tramo(s), ${this.marks.length} dibujo(s)${voice ? ' y tu voz' : ''}. Ya puedes corregir todo en la línea de tiempo.`, false, 7000);
   },
 };
 $('#bLive').addEventListener('click', e => { e.currentTarget.blur(); if (!Live.on) Live.start(); });
 $('#lPause').addEventListener('click', () => Live.pause());
 $('#lSlow').addEventListener('click', () => Live.slow());
 $('#lBack').addEventListener('click', () => Live.back());
+$('#lFwd').addEventListener('click', () => Live.fwd());
 $('#lBoard').addEventListener('click', () => Live.toggleBoard());
 $('#lClear').addEventListener('click', () => Live.clear());
 $('#lStop').addEventListener('click', () => Live.stop());
@@ -1573,7 +1579,7 @@ const Voice = {
     this.growId = null; this.fixMarks(); this.ui(); renderTimeline();
   },
   ui() {
-    const b = $('#bVoice'), e = $('#bExplain');
+    const b = $('#bVoice'), e = $('#bExplain'); if (!e) { b.textContent = this.rec ? '⏹ Terminar narración' : '🎙 Narrar'; b.classList.toggle('rec', !!this.rec); return; }
     b.textContent = this.rec ? '⏹ Terminar narración' : '🎙 Narrar'; b.classList.toggle('rec', !!this.rec);
     e.textContent = this.rec && this.growId ? '▶ Que siga la jugada' : '🗣 Explicar aquí'; e.disabled = !!this.rec && !this.growId;
   },
@@ -1597,7 +1603,7 @@ const Voice = {
   },
 };
 $('#bVoice').addEventListener('click', () => Voice.toggle(false));
-$('#bExplain').addEventListener('click', () => { if (Voice.rec && Voice.growId) Voice.release(); else if (!Voice.rec) Voice.toggle(true); });
+$('#bExplain') && $('#bExplain').addEventListener('click', () => { if (Voice.rec && Voice.growId) Voice.release(); else if (!Voice.rec) Voice.toggle(true); });
 
 // ---------- ⬆ exportar para YouTube ----------
 let exporting = null;
@@ -1743,6 +1749,7 @@ document.addEventListener('keydown', e => {
     if (k === ' ') { e.preventDefault(); Live.pause(); return; }
     if (k === 's' || k === 'S') { Live.slow(); return; }
     if (k === 'ArrowLeft') { e.preventDefault(); Live.back(); return; }
+    if (k === 'ArrowRight') { e.preventDefault(); Live.fwd(); return; }
     if (k === 'd' || k === 'D') { Live.toggleBoard(); return; }
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); Live.clear(); return; }
     if (k === 'Escape') { Live.stop(); return; }
@@ -1753,7 +1760,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) { e.preventDefault(); redo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (k === ' ' && Voice.rec) { e.preventDefault(); Voice.release(); return; }  // narrando: Espacio = que siga la jugada (no pausa)
+  if (k === ' ' && Voice.rec && Voice.growId) { e.preventDefault(); Voice.release(); return; }  // narrando: Espacio = que siga la jugada (no pausa)
   if (k === ' ') { e.preventDefault(); playing ? pause() : play(); return; }
   if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); pause(); setT(T + (k === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 5 : 1 / (P.fps || 30))); return; }
   if (k === 'Home') { e.preventDefault(); pause(); setT(view()[0] + (Focus ? 0.001 : 0)); return; }

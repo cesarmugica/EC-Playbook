@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 1.5.0 — ⏺ Grabar: como grabar la pantalla
+- El botón **🔴 En vivo** ahora es **⏺ Grabar**: todo lo que se ve en la pantalla queda en tu video final, segundo a segundo. Si el cuadro está quieto 20 s mientras explicas, el video final tiene esos 20 s de cuadro quieto con tu voz.
+- La grabación **empieza congelada**: explicas y dibujas las rutas primero, y con **Espacio** corre la jugada (y la vuelves a congelar cuando quieras).
+- Nuevo **5 s ⏩** (tecla →) para adelantar durante la grabación. No se sale del fragmento: al llegar a su final se queda congelado.
+- Se quitó «🗣 Explicar aquí» (corría la aguja aunque estuvieras en pausa); ⏺ Grabar lo reemplaza.
+- Al jalar la orilla izquierda de un tramo para quitarle el inicio, ahora ves en la pantalla el cuadro donde queda el corte y un aviso de dónde empieza.
+
 ## 1.4.0 — Explicar con el cuadro congelado
 - **🗣 Explicar aquí** (abajo del video): congela el cuadro donde está la aguja y empieza a grabar tu voz. **El congelado dura lo que hables**: mientras explicas, dibuja las rutas de escape, los bloqueos, etc. Cuando quieras que arranque la jugada dale **Espacio** (o «▶ Que siga la jugada»): el video corre y tu voz se sigue grabando. **⏹ Terminar narración** cuando acabes. En el video final queda el cuadro quieto con tu explicación y luego la jugada corriendo por tus rutas.
 - **Lo que dibujas en un congelado dura hasta el final de la jugada** (antes desaparecía al terminar el congelado), para que se vea a los jugadores irse por las rayas que pintaste. En el panel del dibujo hay un botón nuevo, **«⇥ Fin de la jugada»**.
